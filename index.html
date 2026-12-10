@@ -1,0 +1,157 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0f1226">
+<title>Likith's Apps</title>
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><rect width='100' height='100' rx='24' fill='%236c5ce7'/><text x='50' y='68' font-size='56' text-anchor='middle' fill='white' font-family='Arial' font-weight='bold'>L</text></svg>">
+<style>
+  :root {
+    --text: #ffffff;
+    --muted: rgba(255,255,255,.72);
+    --dock: rgba(255,255,255,.14);
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { height: 100%; }
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Roboto, sans-serif;
+    color: var(--text);
+    background: #0f1226;
+    min-height: 100vh;
+    overflow-x: hidden;
+    -webkit-tap-highlight-color: transparent;
+  }
+  /* Wallpaper */
+  .wallpaper {
+    position: fixed; inset: 0; z-index: -1;
+    background:
+      radial-gradient(60% 50% at 15% 10%, #6c5ce7 0%, transparent 70%),
+      radial-gradient(55% 45% at 90% 25%, #e84393 0%, transparent 70%),
+      radial-gradient(70% 60% at 50% 100%, #0984e3 0%, transparent 70%),
+      #0f1226;
+    filter: saturate(1.1);
+  }
+  .wrap {
+    max-width: 720px;
+    margin: 0 auto;
+    padding: max(28px, env(safe-area-inset-top)) 20px 140px;
+  }
+  /* Clock widget */
+  .clock { text-align: center; margin: 24px 0 40px; text-shadow: 0 2px 12px rgba(0,0,0,.25); }
+  .clock .date { font-size: 17px; font-weight: 500; color: var(--muted); }
+  .clock .time { font-size: 76px; font-weight: 700; letter-spacing: -2px; line-height: 1.05; }
+  /* Grid */
+  .grid {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 26px 12px;
+  }
+  @media (min-width: 600px) { .grid { grid-template-columns: repeat(6, 1fr); } }
+  .app {
+    display: flex; flex-direction: column; align-items: center; gap: 8px;
+    text-decoration: none; color: var(--text);
+    animation: pop .45s cubic-bezier(.2,.9,.3,1.3) both;
+  }
+  .icon {
+    width: 64px; height: 64px;
+    border-radius: 16px;
+    display: grid; place-items: center;
+    font-size: 30px;
+    box-shadow: 0 6px 18px rgba(0,0,0,.28), inset 0 1px 0 rgba(255,255,255,.25);
+    overflow: hidden;
+    transition: transform .15s ease, filter .15s ease;
+    position: relative;
+  }
+  .icon img { width: 100%; height: 100%; object-fit: cover; }
+  .icon::after {
+    content: ""; position: absolute; inset: 0;
+    background: linear-gradient(180deg, rgba(255,255,255,.18), transparent 50%);
+    pointer-events: none;
+  }
+  .app:hover .icon { transform: translateY(-3px) scale(1.04); }
+  .app:active .icon { transform: scale(.9); filter: brightness(.85); }
+  .label {
+    font-size: 12px; font-weight: 500;
+    max-width: 80px; text-align: center;
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+    text-shadow: 0 1px 4px rgba(0,0,0,.4);
+  }
+  /* Dock */
+  .dock {
+    position: fixed; left: 50%; transform: translateX(-50%);
+    bottom: max(16px, env(safe-area-inset-bottom));
+    display: flex; gap: 22px; padding: 12px 18px;
+    background: var(--dock);
+    backdrop-filter: blur(24px) saturate(1.6);
+    -webkit-backdrop-filter: blur(24px) saturate(1.6);
+    border: 1px solid rgba(255,255,255,.18);
+    border-radius: 28px;
+  }
+  .dock .label { display: none; }
+  @keyframes pop { from { opacity: 0; transform: scale(.6); } to { opacity: 1; transform: none; } }
+  @media (prefers-reduced-motion: reduce) { .app { animation: none; } }
+</style>
+</head>
+<body>
+<div class="wallpaper"></div>
+
+<main class="wrap">
+  <section class="clock" aria-live="polite">
+    <div class="date" id="date"></div>
+    <div class="time" id="time"></div>
+  </section>
+  <nav class="grid" id="grid" aria-label="Apps"></nav>
+</main>
+
+<nav class="dock" id="dock" aria-label="Dock"></nav>
+
+<script>
+  // ── Add a new deployment here and it shows up on the home screen ──
+  // icon: an emoji, or an image path (e.g. "/IPO-View/Logo.png")
+  const APPS = [
+    { name: "Sloth IPO",    url: "/IPO-View/",           icon: "/IPO-View/Logo.png", bg: "#ffffff" },
+    { name: "Milk Tracker", url: "/milk-tracker/",       icon: "🥛", bg: "linear-gradient(135deg,#74b9ff,#0984e3)" },
+    { name: "Vision",       url: "/Vision-Precomp/",     icon: "👁️", bg: "linear-gradient(135deg,#a29bfe,#6c5ce7)" },
+    { name: "Text Split",   url: "/Text-Separator/",     icon: "✂️", bg: "linear-gradient(135deg,#55efc4,#00b894)" },
+  ];
+
+  const DOCK = [
+    { name: "GitHub", url: "https://github.com/likith66", icon: "🐙", bg: "linear-gradient(135deg,#2d3436,#000)" },
+  ];
+
+  function render(list, el) {
+    list.forEach((a, i) => {
+      const link = document.createElement("a");
+      link.className = "app";
+      link.href = a.url;
+      link.style.animationDelay = (i * 45) + "ms";
+      const isImg = /[\/.]/.test(a.icon);
+      link.innerHTML = `
+        <div class="icon" style="background:${a.bg}">
+          ${isImg ? `<img src="${a.icon}" alt="">` : `<span aria-hidden="true">${a.icon}</span>`}
+        </div>
+        <span class="label">${a.name}</span>`;
+      if (isImg) {
+        link.querySelector("img").onerror = function () {
+          this.replaceWith(Object.assign(document.createElement("span"), { textContent: a.name[0] }));
+        };
+      }
+      el.appendChild(link);
+    });
+  }
+  render(APPS, document.getElementById("grid"));
+  render(DOCK, document.getElementById("dock"));
+
+  function tick() {
+    const now = new Date();
+    document.getElementById("time").textContent =
+      now.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", hour12: false });
+    document.getElementById("date").textContent =
+      now.toLocaleDateString([], { weekday: "long", day: "numeric", month: "long" });
+  }
+  tick();
+  setInterval(tick, 1000);
+</script>
+</body>
+</html>

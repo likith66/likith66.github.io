@@ -3,159 +3,308 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="theme-color" content="#0f1226">
 <title>Likith's Apps</title>
-<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><rect width='100' height='100' rx='24' fill='%236c5ce7'/><text x='50' y='68' font-size='56' text-anchor='middle' fill='white' font-family='Arial' font-weight='bold'>L</text></svg>">
+<meta name="description" content="Everything Likith ships, in one place.">
+<meta name="theme-color" content="#fbf6ee" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#171a2e" media="(prefers-color-scheme: dark)">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><rect x='8' y='8' width='88' height='88' rx='22' fill='%2322201c'/><rect x='2' y='2' width='88' height='88' rx='22' fill='%23FF765C' stroke='%2322201c' stroke-width='4'/><text x='46' y='66' font-size='54' text-anchor='middle' fill='%2322201c' font-family='Arial' font-weight='bold'>L</text></svg>">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=DM+Mono:wght@500&family=Fredoka:wght@500;600;700&display=swap" rel="stylesheet">
 <style>
+  /* Palette taken from likith66/likith66 config.json so this page matches the profile README */
   :root {
-    --text: #ffffff;
-    --muted: rgba(255,255,255,.72);
-    --dock: rgba(255,255,255,.14);
+    --accent: #FF765C;
+    --on-accent: #22201c;
+    --bg: #fbf6ee;
+    --card: #ffffff;
+    --ink: #22201c;
+    --icon-ink: #22201c;
+    --mute: #66615a;
+    --edge: #22201c;
+    --sh: #22201c;
+    --blue: #cfe6ff;
+    --green: #d6f2dc;
+    --orange: #ffe1b8;
+    --purple: #e7defc;
+    --pink: #ffd3cf;
+    --teal: #cdefef;
+    --sans: "Fredoka", "Baloo 2", "Nunito", "Trebuchet MS", sans-serif;
+    --mono: "DM Mono", ui-monospace, Menlo, Consolas, monospace;
   }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #171a2e;
+      --card: #212645;
+      --ink: #f3f1ff;
+      --mute: #bbb8d4;
+      --edge: #090a14;
+      --sh: #07080f;
+      --blue: #274a7d;
+      --green: #215c3d;
+      --orange: #7a4e20;
+      --purple: #4c3d82;
+      --pink: #7c303d;
+      --teal: #1d5862;
+    }
+  }
+
   * { box-sizing: border-box; margin: 0; padding: 0; }
-  html, body { height: 100%; }
   body {
-    font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Roboto, sans-serif;
-    color: var(--text);
-    background: #0f1226;
+    font-family: var(--sans);
+    font-weight: 500;
+    color: var(--ink);
+    background-color: var(--bg);
+    background-image: radial-gradient(circle, color-mix(in srgb, var(--mute) 25%, transparent) 1.3px, transparent 1.6px);
+    background-size: 22px 22px;
     min-height: 100vh;
     overflow-x: hidden;
     -webkit-tap-highlight-color: transparent;
   }
-  /* Wallpaper */
-  .wallpaper {
-    position: fixed; inset: 0; z-index: -1;
-    background:
-      radial-gradient(60% 50% at 15% 10%, #6c5ce7 0%, transparent 70%),
-      radial-gradient(55% 45% at 90% 25%, #e84393 0%, transparent 70%),
-      radial-gradient(70% 60% at 50% 100%, #0984e3 0%, transparent 70%),
-      #0f1226;
-    filter: saturate(1.1);
+
+  /* Coral blobs, like the README cards — they chase the cursor (see script) */
+  .blobs { position: fixed; inset: 0; z-index: -1; pointer-events: none; filter: blur(28px); opacity: .45; overflow: hidden; }
+  .blob { position: absolute; left: 0; top: 0; will-change: transform; }
+  .blob svg { display: block; width: 100%; fill: var(--accent); }
+  .blob:nth-child(1) svg { animation: m1 16s ease-in-out infinite alternate; }
+  .blob:nth-child(2) svg { animation: m2 19s ease-in-out infinite alternate; }
+  .blob:nth-child(3) svg { animation: m3 22s ease-in-out infinite alternate; }
+  .blob:nth-child(4) svg { animation: m4 25s ease-in-out infinite alternate; }
+  @keyframes m1 { 50% { transform: rotate(60deg)  scale(1.18,.86); } 100% { transform: rotate(130deg) scale(.9,1.12); } }
+  @keyframes m2 { 50% { transform: rotate(80deg)  scale(1.18,.86); } 100% { transform: rotate(155deg) scale(.9,1.12); } }
+  @keyframes m3 { 50% { transform: rotate(100deg) scale(1.18,.86); } 100% { transform: rotate(180deg) scale(.9,1.12); } }
+  @keyframes m4 { 50% { transform: rotate(120deg) scale(1.18,.86); } 100% { transform: rotate(205deg) scale(.9,1.12); } }
+
+  /* The signature look: 2px ink border + hard offset shadow */
+  .box {
+    background: var(--card);
+    border: 2px solid var(--edge);
+    border-radius: 18px;
+    box-shadow: 5px 5px 0 var(--sh);
   }
-  .wrap {
-    max-width: 720px;
-    margin: 0 auto;
-    padding: max(28px, env(safe-area-inset-top)) 20px 140px;
+
+  .wrap { max-width: 760px; margin: 0 auto; padding: max(32px, env(safe-area-inset-top)) 16px 56px; }
+
+  /* Header */
+  .hero { display: flex; align-items: center; gap: 20px; flex-wrap: wrap; margin-bottom: 40px; }
+  .logo {
+    width: 76px; height: 76px; flex: none;
+    display: grid; place-items: center;
+    background: var(--bg);
+    font-size: 52px; font-weight: 700; line-height: 1;
+    border-radius: 20px; box-shadow: 6px 6px 0 var(--sh);
   }
-  /* Clock widget */
-  .clock { text-align: center; margin: 24px 0 40px; text-shadow: 0 2px 12px rgba(0,0,0,.25); }
-  .clock .date { font-size: 17px; font-weight: 500; color: var(--muted); }
-  .clock .time { font-size: 76px; font-weight: 700; letter-spacing: -2px; line-height: 1.05; }
-  /* Grid */
-  .grid {
-    display: grid;
-    grid-template-columns: repeat(4, 1fr);
-    gap: 26px 12px;
+  .hero-text { flex: 1; min-width: 200px; }
+  .hero h1 { font-size: clamp(32px, 7vw, 46px); font-weight: 700; line-height: 1.05; }
+  .hero h1 mark { background: var(--pink); color: inherit; padding: 0 .18em; border-radius: 10px; }
+  .hero p { color: var(--mute); font-size: 17px; margin-top: 6px; }
+  .clock {
+    padding: 10px 16px; text-align: center;
+    background: var(--accent); color: var(--on-accent);
+    border-radius: 12px; box-shadow: 4px 4px 0 var(--sh);
   }
-  @media (min-width: 600px) { .grid { grid-template-columns: repeat(6, 1fr); } }
+  .clock .time { font-size: 26px; font-weight: 700; line-height: 1.1; font-variant-numeric: tabular-nums; }
+  .clock .date { font-family: var(--mono); font-size: 11px; }
+
+  .section-head { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; margin: 0 4px 22px; }
+  .section-head h2 { font-size: 26px; font-weight: 700; }
+  .section-head span { font-family: var(--mono); font-size: 13px; color: var(--mute); }
+
+  /* App grid */
+  .grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 30px 14px; }
   .app {
-    display: flex; flex-direction: column; align-items: center; gap: 8px;
-    text-decoration: none; color: var(--text);
-    animation: pop .45s cubic-bezier(.2,.9,.3,1.3) both;
+    display: flex; flex-direction: column; align-items: center; gap: 10px;
+    text-decoration: none; color: var(--ink);
+    animation: pop .5s cubic-bezier(.2,.9,.3,1.3) both;
   }
   .icon {
-    width: 64px; height: 64px;
-    border-radius: 16px;
-    display: grid; place-items: center;
-    font-size: 30px;
-    box-shadow: 0 6px 18px rgba(0,0,0,.28), inset 0 1px 0 rgba(255,255,255,.25);
-    overflow: hidden;
-    transition: transform .15s ease, filter .15s ease;
     position: relative;
+    width: 80px; height: 80px;
+    display: grid; place-items: center;
+    border-radius: 22px;
+    font-size: 38px; font-weight: 700; color: var(--ink);
+    box-shadow: 5px 5px 0 var(--sh);
+    transition: transform .15s ease, box-shadow .15s ease;
+    animation: float 5s ease-in-out infinite;
   }
-  .icon img { width: 100%; height: 100%; object-fit: cover; }
-  .icon::after {
-    content: ""; position: absolute; inset: 0;
-    background: linear-gradient(180deg, rgba(255,255,255,.18), transparent 50%);
-    pointer-events: none;
+  .icon img { width: 70%; height: 70%; object-fit: contain; }
+  .badge {
+    position: absolute; top: -8px; right: -10px;
+    padding: 2px 8px;
+    font-size: 11px; font-weight: 600; white-space: nowrap;
+    background: var(--accent); color: var(--on-accent);
+    border: 2px solid var(--edge); border-radius: 8px;
+    box-shadow: 2px 2px 0 var(--sh);
   }
-  .app:hover .icon { transform: translateY(-3px) scale(1.04); }
-  .app:active .icon { transform: scale(.9); filter: brightness(.85); }
-  .label {
-    font-size: 12px; font-weight: 500;
-    max-width: 80px; text-align: center;
-    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
-    text-shadow: 0 1px 4px rgba(0,0,0,.4);
+  .app:hover .icon { transform: translate(-2px,-2px); box-shadow: 7px 7px 0 var(--sh); animation-play-state: paused; }
+  .app:active .icon { transform: translate(4px,4px); box-shadow: 1px 1px 0 var(--sh); }
+  .app:focus-visible { outline: none; }
+  .app:focus-visible .icon { outline: 3px solid var(--accent); outline-offset: 4px; }
+  .label { font-size: 15px; font-weight: 600; text-align: center; line-height: 1.2; }
+  .sub { font-family: var(--mono); font-size: 11px; color: var(--mute); text-align: center; margin-top: -6px; }
+
+  @media (max-width: 480px) {
+    .grid { gap: 26px 8px; }
+    .icon { width: 62px; height: 62px; border-radius: 18px; font-size: 30px; box-shadow: 4px 4px 0 var(--sh); }
+    .badge { font-size: 10px; right: -8px; padding: 1px 6px; }
+    .label { font-size: 13px; }
+    .sub { font-size: 10px; }
   }
-  /* Dock */
-  .dock {
-    position: fixed; left: 50%; transform: translateX(-50%);
-    bottom: max(16px, env(safe-area-inset-bottom));
-    display: flex; gap: 22px; padding: 12px 18px;
-    background: var(--dock);
-    backdrop-filter: blur(24px) saturate(1.6);
-    -webkit-backdrop-filter: blur(24px) saturate(1.6);
-    border: 1px solid rgba(255,255,255,.18);
-    border-radius: 28px;
+
+  footer { margin-top: 56px; text-align: center; }
+  footer a {
+    display: inline-flex; align-items: center; gap: 8px;
+    padding: 10px 18px;
+    font-family: var(--mono); font-size: 14px; color: var(--ink); text-decoration: none;
+    border-radius: 12px; box-shadow: 4px 4px 0 var(--sh);
   }
-  .dock .label { display: none; }
+  footer a:hover { transform: translate(-1px,-1px); box-shadow: 5px 5px 0 var(--sh); }
+
   @keyframes pop { from { opacity: 0; transform: scale(.6); } to { opacity: 1; transform: none; } }
-  @media (prefers-reduced-motion: reduce) { .app { animation: none; } }
+  @keyframes float { 0%,70%,100% { transform: none; } 82% { transform: translateY(-6px) rotate(-1.2deg); } 92% { transform: translateY(-2px) rotate(.8deg); } }
+  @media (prefers-reduced-motion: reduce) { .app, .icon, .blob svg { animation: none !important; } }
 </style>
 </head>
 <body>
-<div class="wallpaper"></div>
+<div class="blobs" id="blobs" aria-hidden="true">
+  <div class="blob"><svg viewBox="-1.2 -1.2 2.4 2.4"><path d="M.9-.3C1.2.2.7.5.3.5S-.2 1-.7.7-.8.1-1-.3-.6-1-.1-.7.6-.8.9-.3Z"/></svg></div>
+  <div class="blob"><svg viewBox="-1.2 -1.2 2.4 2.4"><path d="M-1 0C-1-.6-.4-.5 0-.4S.8-.9 1.1-.3.8.5.3.4-.2.8-.6.7-1 .4-1 0Z"/></svg></div>
+  <div class="blob"><svg viewBox="-1.2 -1.2 2.4 2.4"><path d="M0-1C.5-1 .3-.3.8-.1S1 .8.4.9 0 .4-.5.6-1.1.3-.8-.2-.5-1 0-1Z"/></svg></div>
+  <div class="blob"><svg viewBox="-1.2 -1.2 2.4 2.4"><path d="M-.2-.9C.4-.7 1.1-.8 1-.1S.2.2.2.7-.7 1.2-.8.5-.3.1-.7-.4-.7-1-.2-.9Z"/></svg></div>
+</div>
 
 <main class="wrap">
-  <section class="clock" aria-live="polite">
-    <div class="date" id="date"></div>
-    <div class="time" id="time"></div>
-  </section>
-  <nav class="grid" id="grid" aria-label="Apps"></nav>
-</main>
+  <header class="hero">
+    <div class="logo box" aria-hidden="true">L</div>
+    <div class="hero-text">
+      <h1>Hi, I'm <mark>Likith</mark></h1>
+      <p>Everything I ship, one tap away.</p>
+    </div>
+    <div class="clock box" aria-live="off">
+      <div class="time" id="time">--:--</div>
+      <div class="date" id="date"></div>
+    </div>
+  </header>
 
-<nav class="dock" id="dock" aria-label="Dock"></nav>
+  <div class="section-head">
+    <h2>What I ship</h2>
+    <span id="count"></span>
+  </div>
+  <nav class="grid" id="grid" aria-label="Apps"></nav>
+
+  <footer>
+    <a class="box" href="https://github.com/likith66">github.com/likith66 ↗</a>
+  </footer>
+</main>
 
 <script>
   // ── Add a new deployment here and it shows up on the home screen ──
-  // icon: an emoji, or an image path (e.g. "/IPO-View/Logo.png")
+  // color: blue | green | orange | purple | pink | teal (same pastels as the README)
+  // mark:  a letter, or an image path like "/IPO-View/Logo.png"
+  // path:  repo name under likith66.github.io — or use url: "https://…" for a site hosted elsewhere
   const APPS = [
-    { name: "Sloth IPO",    url: "/IPO-View/",           icon: "/IPO-View/Logo.png", bg: "#ffffff" },
-    { name: "Milk Tracker", url: "/milk-tracker/",       icon: "🥛", bg: "linear-gradient(135deg,#74b9ff,#0984e3)" },
-    { name: "Vision",       url: "/Vision-Precomp/",     icon: "👁️", bg: "linear-gradient(135deg,#a29bfe,#6c5ce7)" },
-    { name: "Text Split",   url: "/Text-Separator/",     icon: "✂️", bg: "linear-gradient(135deg,#55efc4,#00b894)" },
-    { name: "Cashew",       url: "/Cashew/",             icon: "/Cashew/icons/Icon.png", bg: "#161417" },
-    { name: "Birthday Tracker", 
-      url: "https://abhiram-akella.github.io/birthday-tracker/",     
-      icon: "🎂", bg: "linear-gradient(135deg,#1d1a3d,#5b5780)" },
+    { name: "Sloth",        path: "IPO-View",       mark: "S", color: "blue",   tag: "live",  sub: "IPO tracker" },
+    { name: "Milk",         path: "milk-tracker",   mark: "M", color: "teal",   tag: "daily", sub: "farm milk log" },
+    { name: "Vision",       path: "Vision-Precomp", mark: "V", color: "purple", tag: "proto", sub: "blur fix" },
+    { name: "Text Split",   path: "Text-Separator", mark: "T", color: "orange",               sub: "split & copy" },
+    { name: "Cashew",       path: "Cashew",         mark: "C", color: "green",  tag: "custom", sub: "budget app" },
+    { name: "Birthdays",    url: "https://abhiram-akella.github.io/birthday-tracker/",
+                                                    mark: "B", color: "pink",   tag: "collab", sub: "reminders" },
   ];
 
-  const DOCK = [
-    { name: "GitHub", url: "https://github.com/likith66", icon: "🐙", bg: "linear-gradient(135deg,#2d3436,#000)" },
-  ];
+  const grid = document.getElementById("grid");
+  APPS.forEach((a, i) => {
+    const link = document.createElement("a");
+    link.className = "app";
+    link.href = a.url || `/${a.path}/`;
+    link.style.animationDelay = `${i * 60}ms`;
 
-  function render(list, el) {
-    list.forEach((a, i) => {
-      const link = document.createElement("a");
-      link.className = "app";
-      link.href = a.url;
-      link.style.animationDelay = (i * 45) + "ms";
-      const isImg = /[\/.]/.test(a.icon);
-      link.innerHTML = `
-        <div class="icon" style="background:${a.bg}">
-          ${isImg ? `<img src="${a.icon}" alt="">` : `<span aria-hidden="true">${a.icon}</span>`}
-        </div>
-        <span class="label">${a.name}</span>`;
-      if (isImg) {
-        link.querySelector("img").onerror = function () {
-          this.replaceWith(Object.assign(document.createElement("span"), { textContent: a.name[0] }));
-        };
-      }
-      el.appendChild(link);
-    });
-  }
-  render(APPS, document.getElementById("grid"));
-  render(DOCK, document.getElementById("dock"));
+    const icon = document.createElement("div");
+    icon.className = "icon box";
+    icon.style.background = `var(--${a.color})`;
+    icon.style.animationDelay = `${0.6 + i * 0.7}s`;
+    if (/[\/.]/.test(a.mark)) {
+      const img = new Image(); img.src = a.mark; img.alt = "";
+      img.onerror = () => img.replaceWith(a.name[0]);
+      icon.append(img);
+    } else {
+      icon.textContent = a.mark;
+    }
+    if (a.tag) {
+      const b = document.createElement("span");
+      b.className = "badge"; b.textContent = a.tag;
+      icon.append(b);
+    }
+
+    const label = document.createElement("span");
+    label.className = "label"; label.textContent = a.name;
+    link.append(icon, label);
+    if (a.sub) {
+      const s = document.createElement("span");
+      s.className = "sub"; s.textContent = a.sub;
+      link.append(s);
+    }
+    grid.append(link);
+  });
+  document.getElementById("count").textContent = `${APPS.length} apps`;
 
   function tick() {
     const now = new Date();
     document.getElementById("time").textContent =
       now.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", hour12: false });
     document.getElementById("date").textContent =
-      now.toLocaleDateString([], { weekday: "long", day: "numeric", month: "long" });
+      now.toLocaleDateString([], { weekday: "short", day: "numeric", month: "short" });
   }
   tick();
-  setInterval(tick, 1000);
+  setInterval(tick, 1000 * 15);
+
+  // ── Blobs follow the cursor (or finger), each with its own lag and offset ──
+  (() => {
+    const els = [...document.querySelectorAll(".blob")];
+    const still = matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const B = [ // size (px), home spot (fraction of viewport), lag, offset from cursor
+      { size: 200, hx: .12, hy: .18, ease: .09,  ox: -40,  oy: -30 },
+      { size: 230, hx: .88, hy: .62, ease: .05,  ox: 90,   oy: 60 },
+      { size: 160, hx: .62, hy: .06, ease: .035, ox: 30,   oy: -110 },
+      { size: 180, hx: .26, hy: .90, ease: .022, ox: -120, oy: 90 },
+    ];
+    let W = innerWidth, H = innerHeight, target = null, idleTimer;
+    const pos = B.map(b => ({ x: b.hx * W, y: b.hy * H }));
+    els.forEach((el, i) => { el.style.width = B[i].size + "px"; });
+
+    function place() {
+      els.forEach((el, i) => {
+        const b = B[i];
+        el.style.transform = `translate(${pos[i].x - b.size / 2}px, ${pos[i].y - b.size / 2}px)`;
+      });
+    }
+    place();
+    if (still) return;
+
+    function aim(x, y) {
+      target = { x, y };
+      clearTimeout(idleTimer);
+      idleTimer = setTimeout(() => (target = null), 4000); // drift home when idle
+    }
+    addEventListener("pointermove", e => aim(e.clientX, e.clientY), { passive: true });
+    addEventListener("touchmove", e => aim(e.touches[0].clientX, e.touches[0].clientY), { passive: true });
+    addEventListener("pointerleave", () => (target = null));
+    document.addEventListener("mouseleave", () => (target = null));
+    addEventListener("resize", () => { W = innerWidth; H = innerHeight; });
+
+    (function frame(t) {
+      B.forEach((b, i) => {
+        // a gentle orbit so they never sit perfectly still
+        const wob = t / 1000 * (0.4 + i * 0.13);
+        const gx = target ? target.x + b.ox : b.hx * W;
+        const gy = target ? target.y + b.oy : b.hy * H;
+        pos[i].x += (gx + Math.cos(wob) * 18 - pos[i].x) * b.ease;
+        pos[i].y += (gy + Math.sin(wob) * 18 - pos[i].y) * b.ease;
+      });
+      place();
+      requestAnimationFrame(frame);
+    })(0);
+  })();
 </script>
 </body>
 </html>

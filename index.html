@@ -55,25 +55,13 @@
     font-weight: 500;
     color: var(--ink);
     background-color: var(--bg);
-    background-image: radial-gradient(circle, color-mix(in srgb, var(--mute) 25%, transparent) 1.3px, transparent 1.6px);
-    background-size: 22px 22px;
     min-height: 100vh;
     overflow-x: hidden;
     -webkit-tap-highlight-color: transparent;
   }
 
-  /* Coral blobs, like the README cards — they chase the cursor (see script) */
-  .blobs { position: fixed; inset: 0; z-index: -1; pointer-events: none; filter: blur(28px); opacity: .45; overflow: hidden; }
-  .blob { position: absolute; left: 0; top: 0; will-change: transform; }
-  .blob svg { display: block; width: 100%; fill: var(--accent); }
-  .blob:nth-child(1) svg { animation: m1 16s ease-in-out infinite alternate; }
-  .blob:nth-child(2) svg { animation: m2 19s ease-in-out infinite alternate; }
-  .blob:nth-child(3) svg { animation: m3 22s ease-in-out infinite alternate; }
-  .blob:nth-child(4) svg { animation: m4 25s ease-in-out infinite alternate; }
-  @keyframes m1 { 50% { transform: rotate(60deg)  scale(1.18,.86); } 100% { transform: rotate(130deg) scale(.9,1.12); } }
-  @keyframes m2 { 50% { transform: rotate(80deg)  scale(1.18,.86); } 100% { transform: rotate(155deg) scale(.9,1.12); } }
-  @keyframes m3 { 50% { transform: rotate(100deg) scale(1.18,.86); } 100% { transform: rotate(180deg) scale(.9,1.12); } }
-  @keyframes m4 { 50% { transform: rotate(120deg) scale(1.18,.86); } 100% { transform: rotate(205deg) scale(.9,1.12); } }
+  /* Interactive dot grid (drawn in the script at the bottom) */
+  #dots { position: fixed; inset: 0; width: 100vw; height: 100vh; z-index: -1; pointer-events: none; display: block; }
 
   /* The signature look: 2px ink border + hard offset shadow */
   .box {
@@ -162,16 +150,11 @@
 
   @keyframes pop { from { opacity: 0; transform: scale(.6); } to { opacity: 1; transform: none; } }
   @keyframes float { 0%,70%,100% { transform: none; } 82% { transform: translateY(-6px) rotate(-1.2deg); } 92% { transform: translateY(-2px) rotate(.8deg); } }
-  @media (prefers-reduced-motion: reduce) { .app, .icon, .blob svg { animation: none !important; } }
+  @media (prefers-reduced-motion: reduce) { .app, .icon { animation: none !important; } }
 </style>
 </head>
 <body>
-<div class="blobs" id="blobs" aria-hidden="true">
-  <div class="blob"><svg viewBox="-1.2 -1.2 2.4 2.4"><path d="M.9-.3C1.2.2.7.5.3.5S-.2 1-.7.7-.8.1-1-.3-.6-1-.1-.7.6-.8.9-.3Z"/></svg></div>
-  <div class="blob"><svg viewBox="-1.2 -1.2 2.4 2.4"><path d="M-1 0C-1-.6-.4-.5 0-.4S.8-.9 1.1-.3.8.5.3.4-.2.8-.6.7-1 .4-1 0Z"/></svg></div>
-  <div class="blob"><svg viewBox="-1.2 -1.2 2.4 2.4"><path d="M0-1C.5-1 .3-.3.8-.1S1 .8.4.9 0 .4-.5.6-1.1.3-.8-.2-.5-1 0-1Z"/></svg></div>
-  <div class="blob"><svg viewBox="-1.2 -1.2 2.4 2.4"><path d="M-.2-.9C.4-.7 1.1-.8 1-.1S.2.2.2.7-.7 1.2-.8.5-.3.1-.7-.4-.7-1-.2-.9Z"/></svg></div>
-</div>
+<canvas id="dots" aria-hidden="true"></canvas>
 
 <main class="wrap">
   <header class="hero">
@@ -258,52 +241,110 @@
   tick();
   setInterval(tick, 1000 * 15);
 
-  // ── Blobs follow the cursor (or finger), each with its own lag and offset ──
+  // ── Dot-grid background ──
+  // Dots near the cursor glow coral. When the cursor moves on, each dot fades
+  // out like a small LED draining its capacitor. A click sends out a ripple
+  // that pushes dots away, and then they spring back.
   (() => {
-    const els = [...document.querySelectorAll(".blob")];
+    const cv = document.getElementById("dots");
+    const ctx = cv.getContext("2d");
     const still = matchMedia("(prefers-reduced-motion: reduce)").matches;
-    const B = [ // size (px), home spot (fraction of viewport), lag, offset from cursor
-      { size: 200, hx: .12, hy: .18, ease: .09,  ox: -40,  oy: -30 },
-      { size: 230, hx: .88, hy: .62, ease: .05,  ox: 90,   oy: 60 },
-      { size: 160, hx: .62, hy: .06, ease: .035, ox: 30,   oy: -110 },
-      { size: 180, hx: .26, hy: .90, ease: .022, ox: -120, oy: 90 },
-    ];
-    let W = innerWidth, H = innerHeight, target = null, idleTimer;
-    const pos = B.map(b => ({ x: b.hx * W, y: b.hy * H }));
-    els.forEach((el, i) => { el.style.width = B[i].size + "px"; });
 
-    function place() {
-      els.forEach((el, i) => {
-        const b = B[i];
-        el.style.transform = `translate(${pos[i].x - b.size / 2}px, ${pos[i].y - b.size / 2}px)`;
-      });
+    const GAP = 22;          // grid spacing (matches the README cards)
+    const RADIUS = 190;      // how far the glow reaches from the cursor
+    const FADE_MS = 420;     // LED fade time constant (bigger = slower fade)
+    const RIPPLE_SPEED = 900;  // px per second
+    const RIPPLE_WIDTH = 70;   // thickness of the push band
+    const RIPPLE_PUSH = 16;    // how far dots get shoved
+    const RIPPLE_LIFE = 1.4;   // seconds
+
+    let W, H, dpr, cols, rows, glow, colors;
+    let cursor = null, ripples = [], last = performance.now(), running = false;
+
+    function readColors() {
+      const cs = getComputedStyle(document.documentElement);
+      colors = { dot: cs.getPropertyValue("--mute").trim(), lit: cs.getPropertyValue("--accent").trim() };
     }
-    place();
-    if (still) return;
-
-    function aim(x, y) {
-      target = { x, y };
-      clearTimeout(idleTimer);
-      idleTimer = setTimeout(() => (target = null), 4000); // drift home when idle
+    function resize() {
+      dpr = Math.min(devicePixelRatio || 1, 2);
+      W = innerWidth; H = innerHeight;
+      cv.width = W * dpr; cv.height = H * dpr;
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      cols = Math.ceil(W / GAP) + 1; rows = Math.ceil(H / GAP) + 1;
+      glow = new Float32Array(cols * rows);
+      kick();
     }
-    addEventListener("pointermove", e => aim(e.clientX, e.clientY), { passive: true });
-    addEventListener("touchmove", e => aim(e.touches[0].clientX, e.touches[0].clientY), { passive: true });
-    addEventListener("pointerleave", () => (target = null));
-    document.addEventListener("mouseleave", () => (target = null));
-    addEventListener("resize", () => { W = innerWidth; H = innerHeight; });
 
-    (function frame(t) {
-      B.forEach((b, i) => {
-        // a gentle orbit so they never sit perfectly still
-        const wob = t / 1000 * (0.4 + i * 0.13);
-        const gx = target ? target.x + b.ox : b.hx * W;
-        const gy = target ? target.y + b.oy : b.hy * H;
-        pos[i].x += (gx + Math.cos(wob) * 18 - pos[i].x) * b.ease;
-        pos[i].y += (gy + Math.sin(wob) * 18 - pos[i].y) * b.ease;
-      });
-      place();
-      requestAnimationFrame(frame);
-    })(0);
+    function draw(now) {
+      const dt = Math.min(now - last, 50); last = now;
+      const decay = Math.exp(-dt / FADE_MS);
+      const t = now / 1000;
+      ripples = ripples.filter(r => t - r.t0 < RIPPLE_LIFE);
+      ctx.clearRect(0, 0, W, H);
+
+      let active = ripples.length > 0;
+      const r2 = RADIUS * RADIUS;
+      for (let j = 0; j < rows; j++) {
+        for (let i = 0; i < cols; i++) {
+          const k = j * cols + i;
+          let x = i * GAP + GAP / 2, y = j * GAP + GAP / 2;
+
+          // glow: jumps up quickly near the cursor, otherwise decays exponentially
+          let target = 0;
+          if (cursor) {
+            const dx = x - cursor.x, dy = y - cursor.y, d2 = dx * dx + dy * dy;
+            if (d2 < r2) { const f = 1 - Math.sqrt(d2) / RADIUS; target = f * f * (3 - 2 * f); }
+          }
+          let g = glow[k];
+          g = target > g ? g + (target - g) * Math.min(1, dt / 60) : g * decay;
+          if (g < 0.004) g = 0;
+
+          // ripple: an expanding ring that pushes dots outward and flashes them
+          let ox = 0, oy = 0;
+          for (const r of ripples) {
+            const age = t - r.t0;
+            const dx = x - r.x, dy = y - r.y, d = Math.hypot(dx, dy) || 1;
+            const band = (d - age * RIPPLE_SPEED) / RIPPLE_WIDTH;
+            if (band > -2.5 && band < 2.5) {
+              const fall = Math.exp(-age * 2.6);
+              const push = RIPPLE_PUSH * fall * Math.exp(-band * band) * Math.sin(-band * 1.6 + 1.2);
+              ox += dx / d * push; oy += dy / d * push;
+              g = Math.max(g, 0.55 * fall * Math.exp(-band * band));
+            }
+          }
+          glow[k] = g;
+          if (g > 0) active = true;
+
+          ctx.globalAlpha = 0.22 + g * 0.78;
+          ctx.fillStyle = g > 0.02 ? colors.lit : colors.dot;
+          ctx.beginPath();
+          ctx.arc(x + ox, y + oy, 1.3 + g * 1.4, 0, 6.2832);
+          ctx.fill();
+        }
+      }
+      ctx.globalAlpha = 1;
+      if (active || cursor) requestAnimationFrame(draw); else running = false;
+    }
+    function kick() {
+      if (!running) { running = true; last = performance.now(); requestAnimationFrame(draw); }
+    }
+
+    readColors(); resize();
+    addEventListener("resize", resize);
+    matchMedia("(prefers-color-scheme: dark)").addEventListener("change", () => { readColors(); kick(); });
+    if (still) return; // reduced motion: plain static grid
+
+    addEventListener("pointermove", e => { cursor = { x: e.clientX, y: e.clientY }; kick(); }, { passive: true });
+    addEventListener("pointerdown", e => {
+      cursor = { x: e.clientX, y: e.clientY };
+      ripples.push({ x: e.clientX, y: e.clientY, t0: performance.now() / 1000 });
+      kick();
+    }, { passive: true });
+    const leave = () => { cursor = null; };       // dots then fade out on their own
+    document.documentElement.addEventListener("mouseleave", leave);
+    addEventListener("blur", leave);
+    addEventListener("pointerup", e => { if (e.pointerType !== "mouse") leave(); });
+    addEventListener("pointercancel", leave);
   })();
 </script>
 </body>

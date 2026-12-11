@@ -220,7 +220,7 @@
     </div>
     <p class="fx-note">$ background --effect</p>
     <label class="fx-opt"><input type="radio" name="fx" value="glow"><span class="fx-swatch" style="background:var(--orange)">✦</span><span><b>Glow</b><small>LED trail · click to ripple</small></span></label>
-    <label class="fx-opt"><input type="radio" name="fx" value="gravity"><span class="fx-swatch" style="background:var(--purple)">◉</span><span><b>Gravity</b><small>grid bends around you · click to add mass</small></span></label>
+    <label class="fx-opt"><input type="radio" name="fx" value="gravity"><span class="fx-swatch" style="background:var(--purple)">◉</span><span><b>Gravity</b><small>space warps around you · click for a gravity wave</small></span></label>
     <label class="fx-opt"><input type="radio" name="fx" value="still"><span class="fx-swatch" style="background:var(--blue)">·</span><span><b>Still</b><small>plain dot grid</small></span></label>
   </div>
 </dialog>
@@ -291,7 +291,7 @@
   //   glow    – dots near the cursor light up, then fade like an LED draining
   //             its capacitor; a click sends out a ripple that pushes dots away.
   //   gravity – the cursor is a mass that bends the grid towards it, like
-  //             spacetime around a star; a click briefly makes it heavier.
+  //             spacetime around a star; a click sends out a gravity wave.
   //   still   – plain grid.
   const BG = (() => {
     const cv = document.getElementById("dots");
@@ -304,15 +304,14 @@
     const FADE_MS = 420;         // LED fade time constant (bigger = slower fade)
     const RIPPLE_SPEED = 900, RIPPLE_WIDTH = 70, RIPPLE_PUSH = 16, RIPPLE_LIFE = 1.4;
     // gravity
-    const WELL_CORE = 90;        // distance of strongest bend (px)
-    const WELL_PULL = 72;        // how hard the grid is pulled in
-    const WELL_REACH = 460;      // how far the bend is felt
+    const WELL_CORE = 120;       // size of the well (px)
+    const WELL_PULL = 46;        // how hard the grid is pulled in
     const WELL_FOLLOW = 0.12;    // how quickly the well chases the cursor (0–1)
 
     let mode = "glow";
     let W, H, dpr, cols, rows, glow, colors;
     let cursor = null, ripples = [], last = performance.now(), running = false;
-    const well = { x: 0, y: 0, m: 0, boost: 0, placed: false };
+    const well = { x: 0, y: 0, m: 0, placed: false };
 
     function readColors() {
       const cs = getComputedStyle(document.documentElement);
@@ -368,37 +367,77 @@
       return active;
     }
 
-    function drawGravity(dt) {
+    // positions reused every frame (allocated on resize)
+    let PX, PY, PB;
+    function drawGravity(dt, t) {
       const step = Math.min(1, dt / 16.7);
-      // the well glides after the cursor and swells / relaxes smoothly
+      if (!PX || PX.length !== cols * rows) { PX = new Float32Array(cols * rows); PY = new Float32Array(cols * rows); PB = new Float32Array(cols * rows); }
+      // the well glides after the cursor and sinks in / relaxes smoothly
       if (cursor) {
         if (!well.placed) { well.x = cursor.x; well.y = cursor.y; well.placed = true; }
         const f = 1 - Math.pow(1 - WELL_FOLLOW, step);
         well.x += (cursor.x - well.x) * f; well.y += (cursor.y - well.y) * f;
       }
-      const goal = cursor ? 1 : 0;
-      well.m += (goal - well.m) * (1 - Math.pow(cursor ? 0.9 : 0.94, step));
-      well.boost *= Math.pow(0.93, step);
+      well.m += ((cursor ? 1 : 0) - well.m) * (1 - Math.pow(cursor ? 0.9 : 0.95, step));
       if (!cursor && well.m < 0.003) { well.m = 0; well.placed = false; }
-      const m = well.m * (1 + well.boost);
+      ripples = ripples.filter(r => t - r.t0 < 1.6);
+      const m = well.m;
 
-      const S = WELL_CORE, S2 = S * S, R2 = WELL_REACH * WELL_REACH;
+      const SIG = WELL_CORE, SIG2 = 2 * SIG * SIG;
+      let maxB = 0;
       for (let j = 0; j < rows; j++) for (let i = 0; i < cols; i++) {
-        let x = i * GAP + GAP / 2, y = j * GAP + GAP / 2, g = 0;
+        const k = j * cols + i;
+        let x = i * GAP + GAP / 2, y = j * GAP + GAP / 2, bend = 0;
+        const dx = well.x - x, dy = well.y - y, d2 = dx * dx + dy * dy, d = Math.sqrt(d2) || 1;
         if (m > 0) {
-          const dx = well.x - x, dy = well.y - y, d2 = dx * dx + dy * dy;
-          if (d2 < R2 * 2.2) {
-            const d = Math.sqrt(d2) || 1;
-            // pull ∝ d·S/(d²+S²): ~linear near the centre (no crossing), peaks at S, long soft tail
-            let pull = WELL_PULL * m * (d * S) / (d2 + S2) * Math.exp(-d2 / R2);
-            pull = Math.min(pull, d * 0.7);
-            x += dx / d * pull; y += dy / d * pull;
-            g = Math.min(1, m * 0.9 * Math.exp(-d2 / (2 * 70 * 70)));
+          // smooth well: strongest pull at ~SIG, gentle near the centre, soft long tail
+          let pull = m * (WELL_PULL * (d / SIG) * Math.exp(-d2 / SIG2) + 9 * SIG / (d + SIG));
+          pull = Math.min(pull, d * 0.55);   // never let dots cross the centre
+          x += dx / d * pull; y += dy / d * pull;
+          bend = m * Math.exp(-d2 / (SIG2 * 1.3));
+        }
+        // gravity wave from a click: a ring that squeezes and stretches the grid
+        for (const r of ripples) {
+          const age = t - r.t0, rx = x - r.x, ry = y - r.y, rd = Math.hypot(rx, ry) || 1;
+          const band = (rd - age * 520) / 60;
+          if (band > -3 && band < 3) {
+            const amp = 15 * Math.exp(-age * 2) * Math.exp(-band * band) * Math.sin(band * 2.4);
+            x += rx / rd * amp; y += ry / rd * amp;
+            bend = Math.max(bend, Math.abs(amp) / 15);
           }
         }
-        dot(x, y, g);
+        PX[k] = x; PY[k] = y; PB[k] = bend; if (bend > maxB) maxB = bend;
       }
-      return m > 0 || well.boost > 0.01;
+
+      // fabric: faint mesh lines appear only where space is bent
+      if (maxB > 0.02) {
+        ctx.lineWidth = 1;
+        ctx.strokeStyle = colors.lit;
+        const BUCKETS = 6;
+        for (let b = 1; b <= BUCKETS; b++) {
+          const lo = (b - 1) / BUCKETS, hi = b / BUCKETS;
+          ctx.globalAlpha = 0.38 * hi;
+          ctx.beginPath();
+          for (let j = 0; j < rows; j++) for (let i = 0; i < cols; i++) {
+            const k = j * cols + i;
+            if (i + 1 < cols) { const v = Math.max(PB[k], PB[k + 1]); if (v > lo && v <= hi && v > 0.04) { ctx.moveTo(PX[k], PY[k]); ctx.lineTo(PX[k + 1], PY[k + 1]); } }
+            if (j + 1 < rows) { const v = Math.max(PB[k], PB[k + cols]); if (v > lo && v <= hi && v > 0.04) { ctx.moveTo(PX[k], PY[k]); ctx.lineTo(PX[k + cols], PY[k + cols]); } }
+          }
+          ctx.stroke();
+        }
+      }
+      // dots: tint coral with the bend, and get smaller / dimmer as they sink toward the centre
+      for (let k = 0; k < cols * rows; k++) {
+        const b = PB[k];
+        const dx = PX[k] - well.x, dy = PY[k] - well.y;
+        const sink = m * Math.exp(-(dx * dx + dy * dy) / (SIG * SIG * 0.6));
+        ctx.globalAlpha = (0.22 + b * 0.7) * (1 - sink * 0.75);
+        ctx.fillStyle = b > 0.05 ? colors.lit : colors.dot;
+        ctx.beginPath();
+        ctx.arc(PX[k], PY[k], (1.3 + b * 0.9) * (1 - sink * 0.55), 0, 6.2832);
+        ctx.fill();
+      }
+      return m > 0 || ripples.length > 0;
     }
 
     function draw(now) {
@@ -406,7 +445,7 @@
       ctx.clearRect(0, 0, W, H);
       let active = false;
       if (mode === "glow" && !reduced) active = drawGlow(dt, now / 1000);
-      else if (mode === "gravity" && !reduced) active = drawGravity(dt);
+      else if (mode === "gravity" && !reduced) active = drawGravity(dt, now / 1000);
       else for (let j = 0; j < rows; j++) for (let i = 0; i < cols; i++) dot(i * GAP + GAP / 2, j * GAP + GAP / 2, 0);
       ctx.globalAlpha = 1;
       if (!reduced && (active || cursor)) requestAnimationFrame(draw); else running = false;
@@ -423,7 +462,7 @@
     addEventListener("pointerdown", e => {
       cursor = { x: e.clientX, y: e.clientY };
       if (mode === "glow") ripples.push({ x: e.clientX, y: e.clientY, t0: performance.now() / 1000 });
-      if (mode === "gravity") well.boost = 1.3;
+      if (mode === "gravity") ripples.push({ x: e.clientX, y: e.clientY, t0: performance.now() / 1000 });
       kick();
     }, { passive: true });
     const leave = () => { cursor = null; };

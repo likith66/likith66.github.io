@@ -93,6 +93,18 @@
   }
   .clock .time { font-size: 26px; font-weight: 700; line-height: 1.1; font-variant-numeric: tabular-nums; }
   .clock .date { font-family: var(--mono); font-size: 11px; }
+  .clock { position: relative; cursor: pointer; user-select: none; -webkit-user-select: none; }
+  .clock:active { transform: translate(2px,2px); box-shadow: 2px 2px 0 var(--sh); }
+  .clock:focus-visible { outline: 3px solid var(--ink); outline-offset: 3px; }
+  .dg { display: inline-block; position: relative; z-index: 30; will-change: transform; }
+  .dg.run { color: var(--ink); }
+  .eek {
+    position: absolute; right: 6px; top: -30px; z-index: 31; pointer-events: none;
+    padding: 2px 9px; font: 600 13px var(--mono); color: var(--ink);
+    background: var(--card); border: 2px solid var(--edge); border-radius: 9px; box-shadow: 2px 2px 0 var(--sh);
+  }
+  html.scared { overflow: hidden; }
+  body.fx-cloth { user-select: none; -webkit-user-select: none; touch-action: none; }
 
   .section-head { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; margin: 0 4px 22px; }
   .section-head h2 { font-size: 26px; font-weight: 700; }
@@ -123,9 +135,22 @@
     background: var(--accent); color: var(--on-accent);
     border: 2px solid var(--edge); border-radius: 8px;
     box-shadow: 2px 2px 0 var(--sh);
+    transition: transform .25s cubic-bezier(.2,.9,.3,1.6);
   }
-  .app:hover .icon { transform: translate(-2px,-2px); box-shadow: 7px 7px 0 var(--sh); animation-play-state: paused; }
-  .app:active .icon { transform: translate(4px,4px); box-shadow: 1px 1px 0 var(--sh); }
+  .icon::after {
+    content: "✦"; position: absolute; left: -11px; bottom: -9px;
+    font-size: 20px; line-height: 1; color: var(--accent); pointer-events: none;
+    opacity: 0; transform: scale(0) rotate(-50deg);
+    transition: opacity .2s ease, transform .35s cubic-bezier(.2,.9,.3,1.6);
+  }
+  @media (hover: hover) {
+    .app:hover .icon { animation: jelly .6s both; box-shadow: 9px 9px 0 var(--sh); }
+    .app:hover .badge { transform: rotate(7deg) scale(1.14); }
+    .app:hover .label { text-decoration: underline wavy var(--accent) 2px; text-underline-offset: 5px; }
+    .app:hover .icon::after { opacity: 1; transform: scale(1) rotate(0); }
+  }
+  .app:active .icon { animation: none; transform: translate(4px,4px); box-shadow: 1px 1px 0 var(--sh); }
+  .app { -webkit-user-drag: none; }
   .app:focus-visible { outline: none; }
   .app:focus-visible .icon { outline: 3px solid var(--accent); outline-offset: 4px; }
   .label { font-size: 15px; font-weight: 600; text-align: center; line-height: 1.2; }
@@ -171,7 +196,16 @@
   .fx-opt b { display: block; font-size: 16px; }
   .fx-opt small { display: block; font-family: var(--mono); font-size: 11px; color: var(--mute); }
 
-  footer { margin-top: 56px; text-align: center; }
+  footer { margin-top: 56px; display: flex; flex-wrap: wrap; justify-content: center; gap: 14px; }
+  footer .sfx {
+    padding: 10px 16px; cursor: pointer;
+    font: 500 14px var(--mono); color: var(--ink);
+    border-radius: 12px; box-shadow: 4px 4px 0 var(--sh);
+    transition: transform .12s ease, box-shadow .12s ease;
+  }
+  footer .sfx:hover { transform: translate(-1px,-1px); box-shadow: 5px 5px 0 var(--sh); }
+  footer .sfx:active { transform: translate(3px,3px); box-shadow: 1px 1px 0 var(--sh); }
+  footer .sfx[aria-pressed="false"] { color: var(--mute); }
   footer a {
     display: inline-flex; align-items: center; gap: 8px;
     padding: 10px 18px;
@@ -180,6 +214,13 @@
   }
   footer a:hover { transform: translate(-1px,-1px); box-shadow: 5px 5px 0 var(--sh); }
 
+  @keyframes jelly {
+    0%   { transform: none; }
+    30%  { transform: translate(-3px,-3px) scale(1.18,.84); }
+    50%  { transform: translate(-3px,-10px) scale(.9,1.14); }
+    72%  { transform: translate(-3px,-4px) scale(1.06,.96); }
+    100% { transform: translate(-3px,-5px) rotate(-3deg) scale(1.07); }
+  }
   @keyframes pop { from { opacity: 0; transform: scale(.6); } to { opacity: 1; transform: none; } }
   @keyframes float { 0%,70%,100% { transform: none; } 82% { transform: translateY(-6px) rotate(-1.2deg); } 92% { transform: translateY(-2px) rotate(.8deg); } }
   @media (prefers-reduced-motion: reduce) { .app, .icon { animation: none !important; } }
@@ -195,7 +236,7 @@
       <h1>Hi, I'm <mark>Likith</mark></h1>
       <p>Everything I ship, one tap away.</p>
     </div>
-    <div class="clock box" aria-live="off">
+    <div class="clock box" aria-live="off" role="button" tabindex="0" aria-label="Clock (try clicking it)">
       <div class="time" id="time">--:--</div>
       <div class="date" id="date"></div>
     </div>
@@ -209,6 +250,7 @@
 
   <footer>
     <a class="box" href="https://github.com/likith66">github.com/likith66 ↗</a>
+    <button class="box sfx" id="sfx" type="button" aria-pressed="true">♪ sound on</button>
   </footer>
 </main>
 
@@ -221,6 +263,7 @@
     <p class="fx-note">$ background --effect</p>
     <label class="fx-opt"><input type="radio" name="fx" value="glow"><span class="fx-swatch" style="background:var(--orange)">✦</span><span><b>Glow</b><small>LED trail · click to ripple</small></span></label>
     <label class="fx-opt"><input type="radio" name="fx" value="gravity"><span class="fx-swatch" style="background:var(--purple)">◉</span><span><b>Gravity</b><small>space warps around you · click for a gravity wave</small></span></label>
+    <label class="fx-opt"><input type="radio" name="fx" value="cloth"><span class="fx-swatch" style="background:var(--pink)">✂</span><span><b>Cloth</b><small>drag to cut · click to poke · it re-weaves</small></span></label>
     <label class="fx-opt"><input type="radio" name="fx" value="still"><span class="fx-swatch" style="background:var(--blue)">·</span><span><b>Still</b><small>plain dot grid</small></span></label>
   </div>
 </dialog>
@@ -272,11 +315,16 @@
       s.className = "sub"; s.textContent = a.sub;
       link.append(s);
     }
+    link.draggable = false;
+    link.addEventListener("pointerenter", e => { if (e.pointerType === "mouse") SFX.hover(i); });
+    link.addEventListener("click", () => SFX.pop());
     grid.append(link);
   });
   document.getElementById("count").textContent = `${APPS.length} apps`;
 
+  let clockBusy = false;
   function tick() {
+    if (clockBusy) return;
     const now = new Date();
     document.getElementById("time").textContent =
       now.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", hour12: false });
@@ -286,12 +334,133 @@
   tick();
   setInterval(tick, 1000 * 15);
 
+  // ── Sound effects (all synthesised with WebAudio, no files) ──
+  // Browsers only allow audio after a click / key / tap, so sounds start after the first one.
+  const SFX = (() => {
+    let ac = null, master = null, enabled = true, noiseBuf = null, humG = null, humA = null, humB = null;
+    let lastHover = 0, lastSnip = 0;
+    try { enabled = localStorage.getItem("sfx") !== "off"; } catch (e) {}
+
+    function ensure() {
+      if (!ac) {
+        const AC = window.AudioContext || window.webkitAudioContext;
+        if (!AC) return null;
+        try { ac = new AC(); } catch (e) { return null; }
+        master = ac.createGain(); master.gain.value = 0.6;
+        const comp = ac.createDynamicsCompressor();
+        master.connect(comp); comp.connect(ac.destination);
+      }
+      if (ac.state === "suspended") ac.resume().catch(() => {});
+      return ac;
+    }
+    ["pointerdown", "keydown", "touchend"].forEach(ev => addEventListener(ev, ensure, { passive: true }));
+    const ready = () => enabled && ac && ac.state === "running";
+
+    function tone(f, dur, o = {}) {
+      if (!ready()) return;
+      const t = ac.currentTime + (o.delay || 0);
+      const osc = ac.createOscillator(), g = ac.createGain();
+      osc.type = o.type || "sine";
+      osc.frequency.setValueAtTime(f, t);
+      if (o.to) osc.frequency.exponentialRampToValueAtTime(o.to, t + dur);
+      g.gain.setValueAtTime(0.0001, t);
+      g.gain.exponentialRampToValueAtTime(o.vol ?? 0.15, t + Math.min(0.012, dur / 3));
+      g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+      osc.connect(g); g.connect(master);
+      osc.start(t); osc.stop(t + dur + 0.03);
+    }
+    function noise(dur, o = {}) {
+      if (!ready()) return;
+      if (!noiseBuf) {
+        noiseBuf = ac.createBuffer(1, ac.sampleRate, ac.sampleRate);
+        const d = noiseBuf.getChannelData(0);
+        for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+      }
+      const t = ac.currentTime + (o.delay || 0);
+      const src = ac.createBufferSource(); src.buffer = noiseBuf; src.loop = true;
+      const f = ac.createBiquadFilter(); f.type = o.filter || "bandpass"; f.Q.value = o.q || 1;
+      f.frequency.setValueAtTime(o.freq || 2000, t);
+      if (o.to) f.frequency.exponentialRampToValueAtTime(o.to, t + dur);
+      const g = ac.createGain();
+      g.gain.setValueAtTime(0.0001, t);
+      g.gain.exponentialRampToValueAtTime(o.vol ?? 0.1, t + Math.min(0.01, dur / 3));
+      g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+      src.connect(f); f.connect(g); g.connect(master);
+      src.start(t); src.stop(t + dur + 0.03);
+    }
+
+    const SCALE = [523.25, 587.33, 659.25, 783.99, 880, 987.77];
+    return {
+      get enabled() { return enabled; },
+      set enabled(v) {
+        enabled = !!v;
+        try { localStorage.setItem("sfx", enabled ? "on" : "off"); } catch (e) {}
+        if (enabled) { ensure(); setTimeout(() => this.blip(), 30); } else this.hum(0);
+      },
+      hover(i) {
+        const n = performance.now(); if (n - lastHover < 40) return; lastHover = n;
+        const f = SCALE[i % SCALE.length];
+        tone(f, 0.11, { type: "triangle", vol: 0.09 });
+        tone(f * 2, 0.07, { type: "sine", vol: 0.03, delay: 0.015 });
+      },
+      pop()   { tone(380, 0.09, { to: 900, vol: 0.12 }); },
+      blip()  { tone(880, 0.09, { to: 1320, vol: 0.1 }); },
+      jingle() { [523.25, 659.25, 783.99, 1046.5].forEach((f, k) => tone(f, 0.16, { type: "triangle", vol: 0.12, delay: k * 0.09 })); },
+      bloop() { tone(820, 0.22, { to: 170, vol: 0.14 }); noise(0.08, { freq: 2500, vol: 0.03 }); },
+      boom()  {
+        tone(120, 0.65, { to: 38, vol: 0.24 }); tone(62, 0.8, { to: 28, vol: 0.14 });
+        noise(0.45, { filter: "lowpass", freq: 500, to: 70, vol: 0.09 });
+      },
+      poke()  { tone(170, 0.15, { to: 58, vol: 0.2 }); noise(0.07, { filter: "lowpass", freq: 900, vol: 0.06 }); },
+      snip(n = 1) {
+        const t = performance.now(); if (t - lastSnip < 35) return; lastSnip = t;
+        const f = 1500 + Math.random() * 1100;
+        tone(f, 0.05, { to: f * 0.55, type: "square", vol: 0.05 });
+        noise(0.04, { filter: "highpass", freq: 5500, vol: 0.07 });
+        if (n > 4) noise(0.2, { filter: "bandpass", freq: 1800, to: 500, vol: 0.05 });
+      },
+      heal() {
+        [600, 800, 1000, 1330].forEach((f, k) => tone(f, 0.12, { vol: 0.07, delay: k * 0.07 }));
+        noise(0.3, { filter: "bandpass", freq: 600, to: 3000, vol: 0.04 });
+      },
+      // the clock's panic, in order
+      scare() {
+        noise(0.2, { freq: 500, to: 2300, q: 2, vol: 0.1 });                    // sharp gasp
+        tone(230, 0.13, { to: 900, type: "triangle", vol: 0.16, delay: 0.1 });  // jump (boing)
+        tone(900, 0.25, { to: 320, type: "triangle", vol: 0.1, delay: 0.23 });
+        tone(1500, 0.09, { to: 2100, type: "square", vol: 0.045, delay: 0.36 }); // squeaks
+        tone(1750, 0.09, { to: 2500, type: "square", vol: 0.045, delay: 0.48 });
+      },
+      patter() { for (let k = 0; k < 14; k++) { noise(0.025, { filter: "highpass", freq: 3200, vol: 0.05, delay: k * 0.075 }); tone(260 + (k % 2) * 90, 0.04, { vol: 0.03, delay: k * 0.075 }); } },
+      tiptoe() { for (let k = 0; k < 6; k++) tone(620 + k * 38, 0.09, { type: "triangle", to: 520 + k * 30, vol: 0.05, delay: k * 0.24 }); },
+      phew()  { noise(0.5, { filter: "lowpass", freq: 1300, to: 260, vol: 0.1 }); tone(420, 0.45, { to: 240, vol: 0.06 }); },
+      // continuous low hum for the gravity well; level 0..1
+      hum(level) {
+        if (!ready()) return;
+        if (!humG) {
+          humG = ac.createGain(); humG.gain.value = 0;
+          humA = ac.createOscillator(); humA.type = "sine"; humA.frequency.value = 50;
+          humB = ac.createOscillator(); humB.type = "triangle"; humB.frequency.value = 75; humB.detune.value = 6;
+          const bg = ac.createGain(); bg.gain.value = 0.35;
+          humA.connect(humG); humB.connect(bg); bg.connect(humG); humG.connect(master);
+          humA.start(); humB.start();
+        }
+        const t = ac.currentTime;
+        humG.gain.setTargetAtTime(level * 0.1, t, 0.09);
+        humA.frequency.setTargetAtTime(46 + level * 36, t, 0.12);
+        humB.frequency.setTargetAtTime(69 + level * 54, t, 0.12);
+      },
+    };
+  })();
+
   // ── Dot-grid background ──
   // Two effects share the same grid:
   //   glow    – dots near the cursor light up, then fade like an LED draining
   //             its capacitor; a click sends out a ripple that pushes dots away.
   //   gravity – the cursor is a mass that bends the grid towards it, like
   //             spacetime around a star; a click sends out a gravity wave.
+  //   cloth   – the grid is a stretched fabric: drag to cut it, click to poke it.
+  //             Cut pieces fall away and, after a few quiet seconds, it re-weaves.
   //   still   – plain grid.
   const BG = (() => {
     const cv = document.getElementById("dots");
@@ -310,7 +479,7 @@
 
     let mode = "glow";
     let W, H, dpr, cols, rows, glow, colors;
-    let cursor = null, ripples = [], last = performance.now(), running = false;
+    let cursor = null, down = false, ripples = [], last = performance.now(), running = false;
     const well = { x: 0, y: 0, m: 0, placed: false };
 
     function readColors() {
@@ -324,6 +493,7 @@
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
       cols = Math.ceil(W / GAP) + 1; rows = Math.ceil(H / GAP) + 1;
       glow = new Float32Array(cols * rows);
+      if (mode === "cloth") initCloth();
       kick();
     }
     function dot(x, y, g) {
@@ -437,7 +607,168 @@
         ctx.arc(PX[k], PY[k], (1.3 + b * 0.9) * (1 - sink * 0.55), 0, 6.2832);
         ctx.fill();
       }
+      SFX.hum(m);
       return m > 0 || ripples.length > 0;
+    }
+
+    // ── cloth ──
+    // A verlet grid held under tension by pins around the screen edge. Cutting a
+    // thread releases that tension, so the cut gapes open and loose pieces fall.
+    const TENSION = 0.93;        // rest length / grid gap (<1 = stretched)
+    const GRAV = 0.35, DAMP = 0.985, ITER = 6, HEAL_AFTER = 5000;
+    const CL = { n: 0, X: null, Y: null, OX: null, OY: null, HX: null, HY: null, pin: null, fray: null,
+                 A: null, B: null, alive: null, S: null, nC: 0, torn: 0, lastCut: 0, heal: 0, sparks: [], timer: 0 };
+
+    function initCloth() {
+      clearTimeout(CL.timer); CL.timer = 0;
+      const n = cols * rows; CL.n = n;
+      CL.X = new Float32Array(n); CL.Y = new Float32Array(n); CL.OX = new Float32Array(n); CL.OY = new Float32Array(n);
+      CL.HX = new Float32Array(n); CL.HY = new Float32Array(n);
+      CL.pin = new Uint8Array(n); CL.fray = new Uint8Array(n);
+      const a = [], b = [];
+      for (let j = 0; j < rows; j++) for (let i = 0; i < cols; i++) {
+        const k = j * cols + i, x = i * GAP + GAP / 2, y = j * GAP + GAP / 2;
+        CL.X[k] = CL.OX[k] = CL.HX[k] = x; CL.Y[k] = CL.OY[k] = CL.HY[k] = y;
+        CL.pin[k] = (i === 0 || j === 0 || i === cols - 1 || j === rows - 1) ? 1 : 0;
+        if (i < cols - 1) { a.push(k); b.push(k + 1); }
+        if (j < rows - 1) { a.push(k); b.push(k + cols); }
+      }
+      CL.A = Int32Array.from(a); CL.B = Int32Array.from(b);
+      CL.nC = a.length; CL.alive = new Uint8Array(CL.nC).fill(1); CL.S = new Float32Array(CL.nC);
+      CL.torn = 0; CL.heal = 0; CL.sparks = [];
+    }
+
+    function segX(ax, ay, bx, by, cx, cy, dx, dy) {
+      const r1x = bx - ax, r1y = by - ay, r2x = dx - cx, r2y = dy - cy;
+      const den = r1x * r2y - r1y * r2x;
+      if (Math.abs(den) < 1e-9) return false;
+      const t = ((cx - ax) * r2y - (cy - ay) * r2x) / den;
+      const u = ((cx - ax) * r1y - (cy - ay) * r1x) / den;
+      return t >= 0 && t <= 1 && u >= 0 && u <= 1;
+    }
+    function cutSeg(x0, y0, x1, y1) {
+      if (!CL.X || CL.n !== cols * rows) return;
+      const lx = Math.min(x0, x1) - 4, hx = Math.max(x0, x1) + 4, ly = Math.min(y0, y1) - 4, hy = Math.max(y0, y1) + 4;
+      let cuts = 0;
+      for (let c = 0; c < CL.nC; c++) {
+        if (!CL.alive[c]) continue;
+        const a = CL.A[c], b = CL.B[c], ax = CL.X[a], ay = CL.Y[a], bx = CL.X[b], by = CL.Y[b];
+        if ((ax < lx && bx < lx) || (ax > hx && bx > hx) || (ay < ly && by < ly) || (ay > hy && by > hy)) continue;
+        if (!segX(ax, ay, bx, by, x0, y0, x1, y1)) continue;
+        CL.alive[c] = 0; CL.torn++; cuts++;
+        CL.fray[a] = CL.fray[b] = 1;
+        const mx = (ax + bx) / 2, my = (ay + by) / 2;
+        for (let q = 0; q < 2; q++) CL.sparks.push({ x: mx, y: my, vx: (Math.random() - .5) * 3.2, vy: (Math.random() - .7) * 3.2, l: 1 });
+      }
+      if (cuts) {
+        CL.lastCut = performance.now(); CL.heal = 0;
+        clearTimeout(CL.timer); CL.timer = 0;
+        SFX.snip(cuts); kick();
+      }
+    }
+    function poke(x, y) {
+      if (!CL.X) return;
+      const R = 95;
+      for (let k = 0; k < CL.n; k++) {
+        if (CL.pin[k]) continue;
+        const dx = CL.X[k] - x, dy = CL.Y[k] - y, d = Math.hypot(dx, dy);
+        if (d > R) continue;
+        const f = (1 - d / R); const v = 13 * f * f / (d || 1);
+        CL.OX[k] = CL.X[k] - dx * v; CL.OY[k] = CL.Y[k] - dy * v;
+      }
+      SFX.poke(); kick();
+    }
+    function startHeal() {
+      CL.timer = 0;
+      if (!CL.torn) return;
+      CL.alive.fill(1); CL.fray.fill(0); CL.torn = 0; CL.heal = 85;
+      SFX.heal(); kick();
+    }
+    function stepCloth() {
+      const X = CL.X, Y = CL.Y, OX = CL.OX, OY = CL.OY, pin = CL.pin, healing = CL.heal > 0;
+      let energy = 0;
+      for (let k = 0; k < CL.n; k++) {
+        if (pin[k]) continue;
+        if (!healing && Y[k] > H + 300) { OX[k] = X[k]; OY[k] = Y[k]; continue; }   // fallen off: sleep
+        if (healing) {
+          X[k] += (CL.HX[k] - X[k]) * 0.15; Y[k] += (CL.HY[k] - Y[k]) * 0.15;
+          OX[k] = X[k]; OY[k] = Y[k]; energy += 1; continue;
+        }
+        const vx = (X[k] - OX[k]) * DAMP, vy = (Y[k] - OY[k]) * DAMP;
+        OX[k] = X[k]; OY[k] = Y[k]; X[k] += vx; Y[k] += vy + GRAV;
+        energy += vx * vx + vy * vy;
+      }
+      if (healing) CL.heal--;
+      const rest = GAP * TENSION, far = H + 300;
+      for (let it = 0; it < ITER; it++) {
+        const fwd = (it & 1) === 0;                       // alternate sweep direction to avoid bias
+        for (let q = 0; q < CL.nC; q++) {
+          const c = fwd ? q : CL.nC - 1 - q;
+          if (!CL.alive[c]) continue;
+          const a = CL.A[c], b = CL.B[c];
+          if (!healing && Y[a] > far && Y[b] > far) continue;
+          const dx = X[b] - X[a], dy = Y[b] - Y[a], d = Math.hypot(dx, dy);
+          if (d < 1e-6) continue;
+          const wa = pin[a] ? 0 : 1, wb = pin[b] ? 0 : 1, w = wa + wb;
+          if (!w) continue;
+          const diff = (d - rest) / d / w;
+          X[a] += dx * diff * wa; Y[a] += dy * diff * wa;
+          X[b] -= dx * diff * wb; Y[b] -= dy * diff * wb;
+        }
+      }
+      return energy;
+    }
+    function drawCloth(dt, t) {
+      if (!CL.X || CL.n !== cols * rows) initCloth();
+      const energy = stepCloth();
+      const X = CL.X, Y = CL.Y, rest = GAP * TENSION, off = H + 60;
+      // threads: faint everywhere, brighter coral where they are pulled taut
+      for (let c = 0; c < CL.nC; c++) {
+        if (!CL.alive[c]) { CL.S[c] = -1; continue; }
+        const a = CL.A[c], b = CL.B[c];
+        CL.S[c] = Math.hypot(X[b] - X[a], Y[b] - Y[a]) / rest - 1;
+      }
+      ctx.lineWidth = 1; ctx.strokeStyle = colors.dot; ctx.globalAlpha = 0.14;
+      ctx.beginPath();
+      for (let c = 0; c < CL.nC; c++) {
+        if (CL.S[c] < 0) continue;
+        const a = CL.A[c], b = CL.B[c];
+        if (Y[a] > off && Y[b] > off) continue;
+        ctx.moveTo(X[a], Y[a]); ctx.lineTo(X[b], Y[b]);
+      }
+      ctx.stroke();
+      ctx.strokeStyle = colors.lit;
+      for (let bk = 1; bk <= 3; bk++) {
+        const lo = bk === 1 ? 0.12 : bk === 2 ? 0.2 : 0.3, hi = bk === 3 ? 9 : lo + (bk === 1 ? 0.08 : 0.1);
+        ctx.globalAlpha = 0.14 + bk * 0.1;
+        ctx.beginPath();
+        for (let c = 0; c < CL.nC; c++) {
+          const s = CL.S[c]; if (s < lo || s >= hi) continue;
+          const a = CL.A[c], b = CL.B[c];
+          ctx.moveTo(X[a], Y[a]); ctx.lineTo(X[b], Y[b]);
+        }
+        ctx.stroke();
+      }
+      // knots
+      const R2 = 110 * 110;
+      for (let k = 0; k < CL.n; k++) {
+        if (Y[k] > off) continue;
+        let g = CL.fray[k] ? 0.85 : 0;
+        if (cursor) { const dx = X[k] - cursor.x, dy = Y[k] - cursor.y, d2 = dx * dx + dy * dy; if (d2 < R2) g = Math.max(g, 1 - Math.sqrt(d2) / 110); }
+        dot(X[k], Y[k], g);
+      }
+      // sparks from cut threads
+      ctx.fillStyle = colors.lit;
+      for (const sp of CL.sparks) {
+        sp.x += sp.vx; sp.y += sp.vy; sp.vy += 0.12; sp.l -= 0.045;
+        if (sp.l > 0) { ctx.globalAlpha = sp.l; ctx.beginPath(); ctx.arc(sp.x, sp.y, 1.2 + sp.l * 1.3, 0, 6.2832); ctx.fill(); }
+      }
+      CL.sparks = CL.sparks.filter(sp => sp.l > 0);
+      const busy = energy > 0.02 || CL.heal > 0 || CL.sparks.length > 0 || down;
+      if (!busy && CL.torn && !CL.timer) {
+        CL.timer = setTimeout(startHeal, Math.max(0, HEAL_AFTER - (performance.now() - CL.lastCut)));
+      }
+      return busy;
     }
 
     function draw(now) {
@@ -446,6 +777,7 @@
       let active = false;
       if (mode === "glow" && !reduced) active = drawGlow(dt, now / 1000);
       else if (mode === "gravity" && !reduced) active = drawGravity(dt, now / 1000);
+      else if (mode === "cloth" && !reduced) active = drawCloth(dt, now / 1000);
       else for (let j = 0; j < rows; j++) for (let i = 0; i < cols; i++) dot(i * GAP + GAP / 2, j * GAP + GAP / 2, 0);
       ctx.globalAlpha = 1;
       if (!reduced && (active || cursor)) requestAnimationFrame(draw); else running = false;
@@ -458,22 +790,35 @@
     addEventListener("resize", resize);
     matchMedia("(prefers-color-scheme: dark)").addEventListener("change", () => { readColors(); kick(); });
 
-    addEventListener("pointermove", e => { cursor = { x: e.clientX, y: e.clientY }; kick(); }, { passive: true });
+    const modalOpen = () => document.getElementById("fx-menu").open;
+    addEventListener("pointermove", e => {
+      if (mode === "cloth" && down && !modalOpen()) cutSeg(cursor ? cursor.x : e.clientX, cursor ? cursor.y : e.clientY, e.clientX, e.clientY);
+      cursor = { x: e.clientX, y: e.clientY }; kick();
+    }, { passive: true });
     addEventListener("pointerdown", e => {
-      cursor = { x: e.clientX, y: e.clientY };
-      if (mode === "glow") ripples.push({ x: e.clientX, y: e.clientY, t0: performance.now() / 1000 });
-      if (mode === "gravity") ripples.push({ x: e.clientX, y: e.clientY, t0: performance.now() / 1000 });
+      cursor = { x: e.clientX, y: e.clientY }; down = true;
+      if (!modalOpen()) {
+        if (mode === "glow")    { ripples.push({ x: e.clientX, y: e.clientY, t0: performance.now() / 1000 }); SFX.bloop(); }
+        if (mode === "gravity") { ripples.push({ x: e.clientX, y: e.clientY, t0: performance.now() / 1000 }); SFX.boom(); }
+        if (mode === "cloth")   poke(e.clientX, e.clientY);
+      }
       kick();
     }, { passive: true });
-    const leave = () => { cursor = null; };
+    const leave = () => { cursor = null; down = false; };
     document.documentElement.addEventListener("mouseleave", leave);
     addEventListener("blur", leave);
-    addEventListener("pointerup", e => { if (e.pointerType !== "mouse") leave(); });
+    addEventListener("pointerup", e => { down = false; if (e.pointerType !== "mouse") cursor = null; });
     addEventListener("pointercancel", leave);
 
     return {
       get mode() { return mode; },
-      set mode(m) { mode = m; glow.fill(0); ripples = []; well.m = 0; well.placed = false; kick(); },
+      set mode(m) {
+        mode = m; glow.fill(0); ripples = []; well.m = 0; well.placed = false;
+        document.body.classList.toggle("fx-cloth", m === "cloth");
+        if (m !== "gravity") SFX.hum(0);
+        if (m === "cloth") initCloth();
+        kick();
+      },
     };
   })();
 
@@ -481,7 +826,7 @@
   // Unlock: click the "L" logo, then within 5 s press ↑ ↑ ↓ ↓
   // (on a phone: tap the "L", then swipe up, up, down, down).
   (() => {
-    const EFFECTS = ["glow", "gravity", "still"];
+    const EFFECTS = ["glow", "gravity", "cloth", "still"];
     const SEQ = ["up", "up", "down", "down"];
     const logo = document.querySelector(".logo");
     const menu = document.getElementById("fx-menu");
@@ -495,13 +840,13 @@
       menu.querySelectorAll("input[name=fx]").forEach(r => (r.checked = r.value === BG.mode));
     }
     function open() {
-      syncMenu();
+      syncMenu(); SFX.jingle();
       if (typeof menu.showModal === "function") menu.showModal(); else menu.setAttribute("open", "");
       menu.querySelector("input:checked")?.focus();
     }
     menu.addEventListener("change", e => {
       if (e.target.name !== "fx") return;
-      BG.mode = e.target.value;
+      BG.mode = e.target.value; SFX.blip();
       try { localStorage.setItem("bg-effect", BG.mode); } catch (err) {}
     });
     menu.addEventListener("click", e => {
@@ -532,6 +877,95 @@
       if (Math.abs(dy) > 40 && Math.abs(dy) > Math.abs(dx)) input(dy < 0 ? "up" : "down");
       start = null;
     }, { passive: true });
+  })();
+
+  // ── Sound toggle ──
+  (() => {
+    const btn = document.getElementById("sfx");
+    const paint = () => { btn.textContent = SFX.enabled ? "♪ sound on" : "♪ sound off"; btn.setAttribute("aria-pressed", SFX.enabled); };
+    btn.addEventListener("click", () => { SFX.enabled = !SFX.enabled; paint(); });
+    paint();
+  })();
+
+  // ── Click the clock: the digits jump, panic, and run off. Later they tiptoe back. ──
+  (() => {
+    const box = document.querySelector(".clock"), time = document.getElementById("time");
+    const reduced = matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const wait = ms => new Promise(r => setTimeout(r, ms));
+    const startle = [
+      { transform: "none", offset: 0 },
+      { transform: "translateY(-22px) scale(.88,1.25)", offset: .45 },
+      { transform: "translateY(0) scale(1.2,.8)", offset: .75 },
+      { transform: "none", offset: 1 },
+    ];
+    function runFrames(dx, dy, seed) {
+      const n = 26, hops = 7 + seed, f = [];
+      for (let k = 0; k <= n; k++) {
+        const t = k / n, e = Math.pow(t, 1.7), w = Math.sin(t * Math.PI * hops);
+        f.push({ transform: `translate(${dx * e}px, ${dy * e - Math.abs(w) * 20 * (1 - t * .3)}px) rotate(${w * 16 + (dx > 0 ? 10 : -10) * t}deg)`, offset: t });
+      }
+      return f;
+    }
+    function backFrames(dx, dy, seed) {
+      const n = 34, f = [];
+      for (let k = 0; k <= n; k++) {
+        const t = k / n, p = 1 - t, w = Math.sin(t * Math.PI * (18 + seed * 2));
+        f.push({ transform: `translate(${dx * p}px, ${dy * p - Math.abs(Math.sin(t * Math.PI * 10)) * 7 * p}px) rotate(${w * 7 * p}deg)`, offset: t });
+      }
+      return f;
+    }
+    const phew = [
+      { transform: "scale(1)" }, { transform: "scale(1.3,.78)", offset: .35 },
+      { transform: "scale(.92,1.12)", offset: .7 }, { transform: "scale(1)" },
+    ];
+
+    async function scare(cx, cy) {
+      if (clockBusy) return;
+      clockBusy = true;
+      SFX.scare();
+      if (reduced) { await wait(700); clockBusy = false; tick(); return; }
+      document.documentElement.classList.add("scared");
+      const timers = [setTimeout(() => SFX.patter(), 330), setTimeout(() => SFX.tiptoe(), 3000), setTimeout(() => SFX.phew(), 4900)];
+      try {
+        const txt = time.textContent; time.textContent = "";
+        const spans = [...txt].map(ch => { const s = document.createElement("span"); s.className = "dg"; s.textContent = ch; time.append(s); return s; });
+        const eek = document.createElement("div"); eek.className = "eek"; eek.textContent = "eek!"; box.append(eek);
+        eek.animate([{ opacity: 0, transform: "translateY(8px) scale(.5)" }, { opacity: 1, transform: "none", offset: .15 }, { opacity: 1, offset: .75 }, { opacity: 0 }], { duration: 1200 })
+          .finished.then(() => eek.remove(), () => eek.remove());
+        const D = Math.hypot(innerWidth, innerHeight) * 0.75;
+        const dirs = spans.map(s => {
+          const r = s.getBoundingClientRect();
+          let ang = Math.atan2(r.top + r.height / 2 - cy, (r.left + r.width / 2 - cx) || (Math.random() - .5));
+          ang += (Math.random() - .5) * 1.3;
+          return { dx: Math.cos(ang) * D, dy: Math.sin(ang) * D * .55 };
+        });
+        await Promise.all(spans.map(async (s, i) => {
+          await s.animate(startle, { duration: 320 + i * 25, easing: "ease-out" }).finished;
+          s.classList.add("run");
+          const run = s.animate(runFrames(dirs[i].dx, dirs[i].dy, i), { duration: 1100 + i * 70, easing: "linear", fill: "forwards" });
+          await run.finished;
+          s.style.visibility = "hidden"; run.cancel();
+          await wait(1000 + i * 60);
+          s.style.visibility = "visible";
+          const back = s.animate(backFrames(dirs[i].dx, dirs[i].dy, i), { duration: 1500 + i * 130, easing: "linear", fill: "forwards" });
+          await back.finished; back.cancel();
+          s.classList.remove("run");
+          await s.animate(phew, { duration: 380 }).finished;
+        }));
+      } catch (e) { /* interrupted: fall through to cleanup */ }
+      finally {
+        timers.forEach(clearTimeout);
+        box.querySelectorAll(".eek").forEach(n => n.remove());
+        document.documentElement.classList.remove("scared");
+        time.textContent = ""; clockBusy = false; tick();
+      }
+    }
+    box.addEventListener("click", e => scare(e.clientX, e.clientY));
+    box.addEventListener("keydown", e => {
+      if (e.key !== "Enter" && e.key !== " ") return;
+      e.preventDefault();
+      const r = box.getBoundingClientRect(); scare(r.left + r.width / 2, r.top + r.height + 40);
+    });
   })();
 </script>
 </body>

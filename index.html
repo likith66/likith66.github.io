@@ -165,7 +165,7 @@
   }
 
   /* Secret effects menu */
-  .logo { cursor: default; user-select: none; -webkit-user-select: none; }
+  .logo { cursor: default; user-select: none; -webkit-user-select: none; touch-action: manipulation; }
   .logo.armed { animation: wiggle .5s ease; }
   @keyframes wiggle { 25% { transform: rotate(-6deg); } 50% { transform: rotate(5deg); } 75% { transform: rotate(-2deg); } }
   .fx-menu { margin: auto; border: 0; padding: 0; background: transparent; color: var(--ink); max-width: calc(100vw - 32px); overflow: visible; }
@@ -350,11 +350,24 @@
         const comp = ac.createDynamicsCompressor();
         master.connect(comp); comp.connect(ac.destination);
       }
-      if (ac.state === "suspended") ac.resume().catch(() => {});
+      if (ac.state !== "running") ac.resume().catch(() => {});
+      if (!ensure.primed) {
+        ensure.primed = true;
+        try { // a silent blip inside the gesture fully unlocks audio on iOS / Android
+          const b = ac.createBuffer(1, 1, 22050), src = ac.createBufferSource();
+          src.buffer = b; src.connect(ac.destination); src.start(0);
+        } catch (e) {}
+        // iOS mutes Web Audio while the ringer switch is on silent, unless the page counts as "playback"
+        try { if (navigator.audioSession) navigator.audioSession.type = "playback"; } catch (e) {}
+        try {
+          const a = new Audio("data:audio/wav;base64,UklGRiQAAABXQVZFZm10IBAAAAABAAEAESsAACJWAAACABAAZGF0YQAAAAA=");
+          a.loop = true; a.volume = 0.01; a.play().catch(() => {});
+        } catch (e) {}
+      }
       return ac;
     }
-    ["pointerdown", "keydown", "touchend"].forEach(ev => addEventListener(ev, ensure, { passive: true }));
-    const ready = () => enabled && ac && ac.state === "running";
+    ["pointerdown", "pointerup", "keydown", "touchstart", "touchend", "click"].forEach(ev => addEventListener(ev, ensure, { passive: true }));
+    const ready = () => enabled && ac && ac.state !== "closed";
 
     function tone(f, dur, o = {}) {
       if (!ready()) return;
@@ -823,8 +836,8 @@
   })();
 
   // ── Secret effects menu ──
-  // Unlock: click the "L" logo, then within 5 s press ↑ ↑ ↓ ↓
-  // (on a phone: tap the "L", then swipe up, up, down, down).
+  // Unlock: tap the "L" logo 5 times quickly (works everywhere),
+  // or click it once and then, within 8 s, press ↑ ↑ ↓ ↓ (or swipe up, up, down, down).
   (() => {
     const EFFECTS = ["glow", "gravity", "cloth", "still"];
     const SEQ = ["up", "up", "down", "down"];
@@ -854,8 +867,12 @@
       if (e.target === menu || e.target.closest("[data-close]")) menu.close();
     });
 
+    let taps = [];
     logo.addEventListener("click", () => {
-      armedUntil = performance.now() + 5000; progress = 0;
+      const n = performance.now();
+      taps = taps.filter(t => n - t < 3000); taps.push(n);
+      if (taps.length >= 5) { taps = []; armedUntil = 0; open(); return; }   // tap the L 5 times
+      armedUntil = performance.now() + 8000; progress = 0;
       logo.classList.remove("armed"); void logo.offsetWidth; logo.classList.add("armed");
     });
     function input(dir) {
@@ -874,7 +891,7 @@
     addEventListener("touchend", e => {
       if (!start || performance.now() > armedUntil) return;
       const t = e.changedTouches[0], dx = t.clientX - start.clientX, dy = t.clientY - start.clientY;
-      if (Math.abs(dy) > 40 && Math.abs(dy) > Math.abs(dx)) input(dy < 0 ? "up" : "down");
+      if (Math.abs(dy) > 30 && Math.abs(dy) > Math.abs(dx)) input(dy < 0 ? "up" : "down");
       start = null;
     }, { passive: true });
   })();

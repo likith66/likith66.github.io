@@ -263,7 +263,7 @@
     <p class="fx-note">$ background --effect</p>
     <label class="fx-opt"><input type="radio" name="fx" value="glow"><span class="fx-swatch" style="background:var(--orange)">✦</span><span><b>Glow</b><small>LED trail · click to ripple</small></span></label>
     <label class="fx-opt"><input type="radio" name="fx" value="gravity"><span class="fx-swatch" style="background:var(--purple)">◉</span><span><b>Gravity</b><small>space warps around you · click for a gravity wave</small></span></label>
-    <label class="fx-opt"><input type="radio" name="fx" value="cloth"><span class="fx-swatch" style="background:var(--pink)">✂</span><span><b>Cloth</b><small>drag to cut · click to poke · it re-weaves</small></span></label>
+    <label class="fx-opt"><input type="radio" name="fx" value="cloth"><span class="fx-swatch" style="background:var(--pink)">✂</span><span><b>Cloth</b><small>drag to cut · tilt your phone to change gravity</small></span></label>
     <label class="fx-opt"><input type="radio" name="fx" value="still"><span class="fx-swatch" style="background:var(--blue)">·</span><span><b>Still</b><small>plain dot grid</small></span></label>
   </div>
 </dialog>
@@ -632,6 +632,36 @@
     const CL = { n: 0, X: null, Y: null, OX: null, OY: null, HX: null, HY: null, pin: null, fray: null,
                  A: null, B: null, alive: null, S: null, nC: 0, torn: 0, lastCut: 0, heal: 0, sparks: [], timer: 0 };
 
+    // Gravity direction in screen space, smoothed. Phones feed it from the tilt sensor.
+    const TG = { x: 0, y: 1 };
+    let tiltOn = false, tiltAsked = false;
+    function onTilt(e) {
+      if (e.beta == null || e.gamma == null) return;             // desktop browsers send nulls
+      const b = e.beta * Math.PI / 180, g = e.gamma * Math.PI / 180;
+      const sx = Math.sin(g) * Math.cos(b), sy = Math.sin(b);    // "down" as seen on a portrait screen
+      const a = ((screen.orientation && screen.orientation.angle) || window.orientation || 0);
+      let X, Y;
+      switch (((a % 360) + 360) % 360) {                          // follow screen rotation
+        case 90:  X = sy;  Y = -sx; break;
+        case 180: X = -sx; Y = -sy; break;
+        case 270: X = -sy; Y = sx;  break;
+        default:  X = sx;  Y = sy;
+      }
+      TG.x += (X - TG.x) * 0.15; TG.y += (Y - TG.y) * 0.15;
+      if (mode === "cloth") kick();
+    }
+    function enableTilt() {
+      if (tiltOn || typeof DeviceOrientationEvent === "undefined") return;
+      const ask = DeviceOrientationEvent.requestPermission;
+      if (typeof ask === "function") {                            // iOS: needs a tap, and the user's OK
+        if (tiltAsked) return; tiltAsked = true;
+        ask.call(DeviceOrientationEvent)
+          .then(r => { if (r === "granted") { tiltOn = true; addEventListener("deviceorientation", onTilt); } })
+          .catch(() => { tiltAsked = false; });
+      } else { tiltOn = true; addEventListener("deviceorientation", onTilt); }
+    }
+    const gone = (k, m) => CL.X[k] < -m || CL.X[k] > W + m || CL.Y[k] > H + m || CL.Y[k] < -m;
+
     function initCloth() {
       clearTimeout(CL.timer); CL.timer = 0;
       const n = cols * rows; CL.n = n;
@@ -700,26 +730,27 @@
     function stepCloth() {
       const X = CL.X, Y = CL.Y, OX = CL.OX, OY = CL.OY, pin = CL.pin, healing = CL.heal > 0;
       let energy = 0;
+      const gX = TG.x * GRAV, gY = TG.y * GRAV;
       for (let k = 0; k < CL.n; k++) {
         if (pin[k]) continue;
-        if (!healing && Y[k] > H + 300) { OX[k] = X[k]; OY[k] = Y[k]; continue; }   // fallen off: sleep
+        if (!healing && gone(k, 300)) { OX[k] = X[k]; OY[k] = Y[k]; continue; }   // fallen off: sleep
         if (healing) {
           X[k] += (CL.HX[k] - X[k]) * 0.15; Y[k] += (CL.HY[k] - Y[k]) * 0.15;
           OX[k] = X[k]; OY[k] = Y[k]; energy += 1; continue;
         }
         const vx = (X[k] - OX[k]) * DAMP, vy = (Y[k] - OY[k]) * DAMP;
-        OX[k] = X[k]; OY[k] = Y[k]; X[k] += vx; Y[k] += vy + GRAV;
+        OX[k] = X[k]; OY[k] = Y[k]; X[k] += vx + gX; Y[k] += vy + gY;
         energy += vx * vx + vy * vy;
       }
       if (healing) CL.heal--;
-      const rest = GAP * TENSION, far = H + 300;
+      const rest = GAP * TENSION;
       for (let it = 0; it < ITER; it++) {
         const fwd = (it & 1) === 0;                       // alternate sweep direction to avoid bias
         for (let q = 0; q < CL.nC; q++) {
           const c = fwd ? q : CL.nC - 1 - q;
           if (!CL.alive[c]) continue;
           const a = CL.A[c], b = CL.B[c];
-          if (!healing && Y[a] > far && Y[b] > far) continue;
+          if (!healing && gone(a, 300) && gone(b, 300)) continue;
           const dx = X[b] - X[a], dy = Y[b] - Y[a], d = Math.hypot(dx, dy);
           if (d < 1e-6) continue;
           const wa = pin[a] ? 0 : 1, wb = pin[b] ? 0 : 1, w = wa + wb;
@@ -734,7 +765,7 @@
     function drawCloth(dt, t) {
       if (!CL.X || CL.n !== cols * rows) initCloth();
       const energy = stepCloth();
-      const X = CL.X, Y = CL.Y, rest = GAP * TENSION, off = H + 60;
+      const X = CL.X, Y = CL.Y, rest = GAP * TENSION;
       // threads: faint everywhere, brighter coral where they are pulled taut
       for (let c = 0; c < CL.nC; c++) {
         if (!CL.alive[c]) { CL.S[c] = -1; continue; }
@@ -746,7 +777,7 @@
       for (let c = 0; c < CL.nC; c++) {
         if (CL.S[c] < 0) continue;
         const a = CL.A[c], b = CL.B[c];
-        if (Y[a] > off && Y[b] > off) continue;
+        if (gone(a, 60) && gone(b, 60)) continue;
         ctx.moveTo(X[a], Y[a]); ctx.lineTo(X[b], Y[b]);
       }
       ctx.stroke();
@@ -765,7 +796,7 @@
       // knots
       const R2 = 110 * 110;
       for (let k = 0; k < CL.n; k++) {
-        if (Y[k] > off) continue;
+        if (gone(k, 60)) continue;
         let g = CL.fray[k] ? 0.85 : 0;
         if (cursor) { const dx = X[k] - cursor.x, dy = Y[k] - cursor.y, d2 = dx * dx + dy * dy; if (d2 < R2) g = Math.max(g, 1 - Math.sqrt(d2) / 110); }
         dot(X[k], Y[k], g);
@@ -813,7 +844,7 @@
       if (!modalOpen()) {
         if (mode === "glow")    { ripples.push({ x: e.clientX, y: e.clientY, t0: performance.now() / 1000 }); SFX.bloop(); }
         if (mode === "gravity") { ripples.push({ x: e.clientX, y: e.clientY, t0: performance.now() / 1000 }); SFX.boom(); }
-        if (mode === "cloth")   poke(e.clientX, e.clientY);
+        if (mode === "cloth")   { enableTilt(); poke(e.clientX, e.clientY); }
       }
       kick();
     }, { passive: true });
@@ -829,7 +860,7 @@
         mode = m; glow.fill(0); ripples = []; well.m = 0; well.placed = false;
         document.body.classList.toggle("fx-cloth", m === "cloth");
         if (m !== "gravity") SFX.hum(0);
-        if (m === "cloth") initCloth();
+        if (m === "cloth") { initCloth(); enableTilt(); }
         kick();
       },
     };

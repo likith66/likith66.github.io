@@ -360,10 +360,19 @@
         } catch (e) {}
         // iOS mutes Web Audio while the ringer switch is on silent, unless the page counts as "playback"
         try { if (navigator.audioSession) navigator.audioSession.type = "playback"; } catch (e) {}
-        try {
-          const a = new Audio("data:audio/wav;base64,UklGRiQAAABXQVZFZm10IBAAAAABAAEAESsAACJWAAACABAAZGF0YQAAAAA=");
-          a.loop = true; a.volume = 0.01; a.play().catch(() => {});
-        } catch (e) {}
+        // only older iOS without audioSession needs this; never on desktop
+        const ios = /iP(hone|ad|od)/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+        if (ios && !navigator.audioSession) {
+          try {
+            const n = 8000, buf = new Uint8Array(44 + n), dv = new DataView(buf.buffer);
+            const w = (o, str) => { for (let i = 0; i < str.length; i++) dv.setUint8(o + i, str.charCodeAt(i)); };
+            w(0, "RIFF"); dv.setUint32(4, 36 + n, true); w(8, "WAVEfmt "); dv.setUint32(16, 16, true);
+            dv.setUint16(20, 1, true); dv.setUint16(22, 1, true); dv.setUint32(24, 8000, true); dv.setUint32(28, 8000, true);
+            dv.setUint16(32, 1, true); dv.setUint16(34, 8, true); w(36, "data"); dv.setUint32(40, n, true); buf.fill(128, 44);
+            const a = new Audio(URL.createObjectURL(new Blob([buf], { type: "audio/wav" })));
+            a.loop = true; a.play().catch(() => {});
+          } catch (e) {}
+        }
       }
       return ac;
     }
@@ -478,16 +487,18 @@
     const WELL_FOLLOW = 0.12;    // how quickly the well chases the cursor (0–1)
 
     let mode = "glow";
+    let lowQ = false, workEMA = 0, workFrames = 0;   // frame-time governor
     let W, H, dpr, cols, rows, glow, colors;
     let cursor = null, down = false, ripples = [], last = performance.now(), running = false;
     const well = { x: 0, y: 0, m: 0, placed: false };
 
+    function idleDot(x, y) { dot(x, y, 0); }
     function readColors() {
       const cs = getComputedStyle(document.documentElement);
       colors = { dot: cs.getPropertyValue("--mute").trim(), lit: cs.getPropertyValue("--accent").trim() };
     }
     function resize() {
-      dpr = Math.min(devicePixelRatio || 1, 2);
+      dpr = lowQ ? 1 : Math.min(devicePixelRatio || 1, 2);
       W = innerWidth; H = innerHeight;
       cv.width = W * dpr; cv.height = H * dpr;
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
@@ -517,8 +528,8 @@
           if (d2 < r2) { const f = 1 - Math.sqrt(d2) / RADIUS; target = f * f * (3 - 2 * f); }
         }
         let g = glow[k];
-        g = target > g ? g + (target - g) * Math.min(1, dt / 60) : g * decay;
-        if (g < 0.004) g = 0;
+        g = target > g ? g + (target - g) * Math.min(1, dt / 60) : target + (g - target) * decay;
+        if (target === 0 && g < 0.004) g = 0;
         let ox = 0, oy = 0;
         for (const r of ripples) {
           const age = t - r.t0, dx = x - r.x, dy = y - r.y, d = Math.hypot(dx, dy) || 1;
@@ -531,8 +542,8 @@
           }
         }
         glow[k] = g;
-        if (g > 0) active = true;
-        dot(x + ox, y + oy, g);
+        if (Math.abs(g - target) > 0.004) active = true;      // still fading in or out
+        if (g < 0.02 && ox === 0 && oy === 0) idleDot(x, y); else dot(x + ox, y + oy, g);
       }
       return active;
     }
@@ -601,20 +612,23 @@
         const b = PB[k];
         const dx = PX[k] - well.x, dy = PY[k] - well.y;
         const sink = m * Math.exp(-(dx * dx + dy * dy) / (SIG * SIG * 0.6));
+        if (b < 0.03 && sink < 0.03) { idleDot(PX[k], PY[k]); continue; }
         ctx.globalAlpha = (0.22 + b * 0.7) * (1 - sink * 0.75);
         ctx.fillStyle = b > 0.05 ? colors.lit : colors.dot;
         ctx.beginPath();
         ctx.arc(PX[k], PY[k], (1.3 + b * 0.9) * (1 - sink * 0.55), 0, 6.2832);
         ctx.fill();
       }
-      return m > 0 || ripples.length > 0;
+      const settled = cursor && m > 0.995 && ripples.length === 0 && Math.abs(well.x - cursor.x) < 0.3 && Math.abs(well.y - cursor.y) < 0.3;
+      return !settled && (m > 0 || ripples.length > 0);
     }
 
     // ── cloth ──
     // A verlet grid held under tension by pins around the screen edge. Cutting a
     // thread releases that tension, so the cut gapes open and loose pieces fall.
     const TENSION = 0.93;        // rest length / grid gap (<1 = stretched)
-    const GRAV = 0.35, DAMP = 0.985, ITER = 6, HEAL_AFTER = 5000;
+    const GRAV = 0.35, DAMP = 0.965, HEAL_AFTER = 5000;
+    let ITER = 6;
     const CL = { n: 0, X: null, Y: null, OX: null, OY: null, HX: null, HY: null, pin: null, fray: null,
                  A: null, B: null, alive: null, S: null, nC: 0, torn: 0, lastCut: 0, heal: 0, sparks: [], timer: 0 };
 
@@ -737,7 +751,7 @@
           if (!CL.alive[c]) continue;
           const a = CL.A[c], b = CL.B[c];
           if (!healing && gone(a, 300) && gone(b, 300)) continue;
-          const dx = X[b] - X[a], dy = Y[b] - Y[a], d = Math.hypot(dx, dy);
+          const dx = X[b] - X[a], dy = Y[b] - Y[a], d = Math.sqrt(dx * dx + dy * dy);
           if (d < 1e-6) continue;
           const wa = pin[a] ? 0 : 1, wb = pin[b] ? 0 : 1, w = wa + wb;
           if (!w) continue;
@@ -756,7 +770,7 @@
       for (let c = 0; c < CL.nC; c++) {
         if (!CL.alive[c]) { CL.S[c] = -1; continue; }
         const a = CL.A[c], b = CL.B[c];
-        CL.S[c] = Math.hypot(X[b] - X[a], Y[b] - Y[a]) / rest - 1;
+        { const ex = X[b] - X[a], ey = Y[b] - Y[a]; CL.S[c] = Math.sqrt(ex * ex + ey * ey) / rest - 1; }
       }
       ctx.lineWidth = 1; ctx.strokeStyle = colors.dot; ctx.globalAlpha = 0.14;
       ctx.beginPath();
@@ -785,7 +799,7 @@
         if (gone(k, 60)) continue;
         let g = CL.fray[k] ? 0.85 : 0;
         if (cursor) { const dx = X[k] - cursor.x, dy = Y[k] - cursor.y, d2 = dx * dx + dy * dy; if (d2 < R2) g = Math.max(g, 1 - Math.sqrt(d2) / 110); }
-        dot(X[k], Y[k], g);
+        if (g < 0.02) idleDot(X[k], Y[k]); else dot(X[k], Y[k], g);
       }
       // sparks from cut threads
       ctx.fillStyle = colors.lit;
@@ -794,14 +808,16 @@
         if (sp.l > 0) { ctx.globalAlpha = sp.l; ctx.beginPath(); ctx.arc(sp.x, sp.y, 1.2 + sp.l * 1.3, 0, 6.2832); ctx.fill(); }
       }
       CL.sparks = CL.sparks.filter(sp => sp.l > 0);
-      const busy = energy > 0.02 || CL.heal > 0 || CL.sparks.length > 0 || down;
-      if (!busy && CL.torn && !CL.timer) {
+      const busy = energy > 0.25 || CL.heal > 0 || CL.sparks.length > 0 || down;
+      // the re-weave countdown runs on its own clock, whether or not the cloth has stopped swinging
+      if (CL.torn && !CL.timer && !down) {
         CL.timer = setTimeout(startHeal, Math.max(0, HEAL_AFTER - (performance.now() - CL.lastCut)));
       }
       return busy;
     }
 
     function draw(now) {
+      const t0 = performance.now();
       const dt = Math.min(now - last, 50); last = now;
       ctx.clearRect(0, 0, W, H);
       let active = false;
@@ -810,7 +826,15 @@
       else if (mode === "cloth" && !reduced) active = drawCloth(dt, now / 1000);
       else for (let j = 0; j < rows; j++) for (let i = 0; i < cols; i++) dot(i * GAP + GAP / 2, j * GAP + GAP / 2, 0);
       ctx.globalAlpha = 1;
-      if (!reduced && (active || cursor)) requestAnimationFrame(draw); else running = false;
+      // governor: if drawing alone eats >10 ms a frame, drop to 1x resolution and a lighter cloth
+      if (!lowQ && active) {
+        workEMA = workEMA * 0.9 + (performance.now() - t0) * 0.1;
+        if (++workFrames > 60 && workEMA > 10) {
+          lowQ = true; ITER = 3; dpr = 1;
+          cv.width = W; cv.height = H; ctx.setTransform(1, 0, 0, 1, 0, 0);
+        }
+      }
+      if (!reduced && active) requestAnimationFrame(draw); else running = false;   // sleeps when nothing moves
     }
     function kick() {
       if (!running) { running = true; last = performance.now(); requestAnimationFrame(draw); }

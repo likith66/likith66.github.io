@@ -338,7 +338,7 @@
   // ── Sound effects (all synthesised with WebAudio, no files) ──
   // Browsers only allow audio after a click / key / tap, so sounds start after the first one.
   const SFX = (() => {
-    let ac = null, master = null, enabled = true, noiseBuf = null, humG = null, humA = null, humB = null;
+    let ac = null, master = null, enabled = true, noiseBuf = null, live = 0;
     let lastHover = 0, lastSnip = 0;
     try { enabled = localStorage.getItem("sfx") !== "off"; } catch (e) {}
 
@@ -370,8 +370,10 @@
     ["pointerdown", "pointerup", "keydown", "touchstart", "touchend", "click"].forEach(ev => addEventListener(ev, ensure, { passive: true }));
     const ready = () => enabled && ac && ac.state !== "closed";
 
+    const MAX_VOICES = 16;                       // never let sounds pile up
+    const done = (src, ...nodes) => { live++; src.onended = () => { live--; nodes.forEach(n => { try { n.disconnect(); } catch (e) {} }); }; };
     function tone(f, dur, o = {}) {
-      if (!ready()) return;
+      if (!ready() || live >= MAX_VOICES) return;
       const t = ac.currentTime + (o.delay || 0);
       const osc = ac.createOscillator(), g = ac.createGain();
       osc.type = o.type || "sine";
@@ -380,11 +382,11 @@
       g.gain.setValueAtTime(0.0001, t);
       g.gain.exponentialRampToValueAtTime(o.vol ?? 0.15, t + Math.min(0.012, dur / 3));
       g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
-      osc.connect(g); g.connect(master);
+      osc.connect(g); g.connect(master); done(osc, osc, g);
       osc.start(t); osc.stop(t + dur + 0.03);
     }
     function noise(dur, o = {}) {
-      if (!ready()) return;
+      if (!ready() || live >= MAX_VOICES) return;
       if (!noiseBuf) {
         noiseBuf = ac.createBuffer(1, ac.sampleRate, ac.sampleRate);
         const d = noiseBuf.getChannelData(0);
@@ -399,7 +401,7 @@
       g.gain.setValueAtTime(0.0001, t);
       g.gain.exponentialRampToValueAtTime(o.vol ?? 0.1, t + Math.min(0.01, dur / 3));
       g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
-      src.connect(f); f.connect(g); g.connect(master);
+      src.connect(f); f.connect(g); g.connect(master); done(src, src, f, g);
       src.start(t); src.stop(t + dur + 0.03);
     }
 
@@ -409,7 +411,7 @@
       set enabled(v) {
         enabled = !!v;
         try { localStorage.setItem("sfx", enabled ? "on" : "off"); } catch (e) {}
-        if (enabled) { ensure(); setTimeout(() => this.blip(), 30); } else this.hum(0);
+        if (enabled) { ensure(); setTimeout(() => this.blip(), 30); }
       },
       hover(i) {
         const n = performance.now(); if (n - lastHover < 40) return; lastHover = n;
@@ -422,8 +424,8 @@
       jingle() { [523.25, 659.25, 783.99, 1046.5].forEach((f, k) => tone(f, 0.16, { type: "triangle", vol: 0.12, delay: k * 0.09 })); },
       bloop() { tone(820, 0.22, { to: 170, vol: 0.14 }); noise(0.08, { freq: 2500, vol: 0.03 }); },
       boom()  {
-        tone(120, 0.65, { to: 38, vol: 0.24 }); tone(62, 0.8, { to: 28, vol: 0.14 });
-        noise(0.45, { filter: "lowpass", freq: 500, to: 70, vol: 0.09 });
+        tone(120, 0.5, { to: 40, vol: 0.2 });
+        noise(0.3, { filter: "lowpass", freq: 500, to: 70, vol: 0.07 });
       },
       poke()  { tone(170, 0.15, { to: 58, vol: 0.2 }); noise(0.07, { filter: "lowpass", freq: 900, vol: 0.06 }); },
       snip(n = 1) {
@@ -445,25 +447,9 @@
         tone(1500, 0.09, { to: 2100, type: "square", vol: 0.045, delay: 0.36 }); // squeaks
         tone(1750, 0.09, { to: 2500, type: "square", vol: 0.045, delay: 0.48 });
       },
-      patter() { for (let k = 0; k < 14; k++) { noise(0.025, { filter: "highpass", freq: 3200, vol: 0.05, delay: k * 0.075 }); tone(260 + (k % 2) * 90, 0.04, { vol: 0.03, delay: k * 0.075 }); } },
+      patter() { for (let k = 0; k < 8; k++) noise(0.03, { filter: "highpass", freq: 3200, vol: 0.05, delay: k * 0.12 }); },
       tiptoe() { for (let k = 0; k < 6; k++) tone(620 + k * 38, 0.09, { type: "triangle", to: 520 + k * 30, vol: 0.05, delay: k * 0.24 }); },
       phew()  { noise(0.5, { filter: "lowpass", freq: 1300, to: 260, vol: 0.1 }); tone(420, 0.45, { to: 240, vol: 0.06 }); },
-      // continuous low hum for the gravity well; level 0..1
-      hum(level) {
-        if (!ready()) return;
-        if (!humG) {
-          humG = ac.createGain(); humG.gain.value = 0;
-          humA = ac.createOscillator(); humA.type = "sine"; humA.frequency.value = 50;
-          humB = ac.createOscillator(); humB.type = "triangle"; humB.frequency.value = 75; humB.detune.value = 6;
-          const bg = ac.createGain(); bg.gain.value = 0.35;
-          humA.connect(humG); humB.connect(bg); bg.connect(humG); humG.connect(master);
-          humA.start(); humB.start();
-        }
-        const t = ac.currentTime;
-        humG.gain.setTargetAtTime(level * 0.1, t, 0.09);
-        humA.frequency.setTargetAtTime(46 + level * 36, t, 0.12);
-        humB.frequency.setTargetAtTime(69 + level * 54, t, 0.12);
-      },
     };
   })();
 
@@ -621,7 +607,6 @@
         ctx.arc(PX[k], PY[k], (1.3 + b * 0.9) * (1 - sink * 0.55), 0, 6.2832);
         ctx.fill();
       }
-      SFX.hum(m);
       return m > 0 || ripples.length > 0;
     }
 
@@ -860,7 +845,6 @@
       set mode(m) {
         mode = m; glow.fill(0); ripples = []; well.m = 0; well.placed = false;
         document.body.classList.toggle("fx-cloth", m === "cloth");
-        if (m !== "gravity") SFX.hum(0);
         if (m === "cloth") { initCloth(); enableTilt(); }
         kick();
       },

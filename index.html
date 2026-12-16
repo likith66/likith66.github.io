@@ -5,6 +5,12 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Likith's Apps</title>
 <meta name="description" content="Everything Likith ships, in one place.">
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="apple-touch-icon" href="/icons/apple-touch-icon.png">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Likith">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="theme-color" content="#fbf6ee" media="(prefers-color-scheme: light)">
 <meta name="theme-color" content="#171a2e" media="(prefers-color-scheme: dark)">
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><rect x='8' y='8' width='88' height='88' rx='22' fill='%2322201c'/><rect x='2' y='2' width='88' height='88' rx='22' fill='%23FF765C' stroke='%2322201c' stroke-width='4'/><text x='46' y='66' font-size='54' text-anchor='middle' fill='%2322201c' font-family='Arial' font-weight='bold'>L</text></svg>">
@@ -1024,6 +1030,11 @@
       const r = box.getBoundingClientRect(); scare(r.left + r.width / 2, r.top + r.height + 40);
     });
   })();
+
+  // ── Installable app: the service worker lets Chrome offer "Install app" ──
+  if ("serviceWorker" in navigator) {
+    addEventListener("load", () => { try { navigator.serviceWorker.register("/sw.js").catch(() => {}); } catch (e) {} });
+  }
 </script>
 </body>
 </html>
